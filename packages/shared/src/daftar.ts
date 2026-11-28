@@ -17,6 +17,8 @@ export const DaftarEntry = z.object({
   /** From the caller's side: owed_to_me = the other person owes the caller. */
   direction: DebtDirection,
   amount: z.number().positive(),
+  /** Paid back so far (2026-11-28); what is left is amount − paid. Old servers omit it. */
+  paid: z.number().nonnegative().default(0),
   currency: z.string(),
   note: z.string().nullable(),
   status: DaftarStatus,
@@ -71,13 +73,15 @@ export function parseInstapayLink(raw: string): string | null {
 }
 
 /** Totals for the Money tab, counting entries both sides agree on plus those still waiting. */
-export function daftarTotals(entries: Pick<DaftarEntry, "direction" | "amount" | "status">[]): { owedToMe: number; iOwe: number } {
+export function daftarTotals(entries: (Pick<DaftarEntry, "direction" | "amount" | "status"> & { paid?: number })[]): { owedToMe: number; iOwe: number } {
   let owedToMe = 0;
   let iOwe = 0;
   for (const e of entries) {
     if (e.status !== "pending" && e.status !== "confirmed") continue;
-    if (e.direction === "owed_to_me") owedToMe += e.amount;
-    else iOwe += e.amount;
+    // Part paid back counts only what is left.
+    const left = Math.max(0, e.amount - (e.paid ?? 0));
+    if (e.direction === "owed_to_me") owedToMe += left;
+    else iOwe += left;
   }
   return { owedToMe, iOwe };
 }

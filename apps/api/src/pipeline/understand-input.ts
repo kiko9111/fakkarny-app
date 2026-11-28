@@ -16,7 +16,8 @@ export function understandInput(ctx: ConversationContext, text: string): Underst
       type: i.type as UnderstandItem["type"],
       title: i.title,
       ...(at ? { due_local: toLocalIso(at, tz).slice(0, 16) } : {}),
-      repeat: i.repeatEveryMinutes ?? null,
+      // A repeat rule counts as repeating ("done" on it doesn't close it); the engine only needs that.
+      repeat: i.repeatEveryMinutes ?? (i.repeatRule ? 1440 : null),
       debt_person: i.debtPerson ?? null,
       debt_amount: i.debtAmount === null || i.debtAmount === undefined ? null : Number(i.debtAmount),
       debt_direction: (i.debtDirection as UnderstandItem["debt_direction"]) ?? null,

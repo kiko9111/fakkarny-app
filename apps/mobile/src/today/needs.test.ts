@@ -53,6 +53,7 @@ const entry = (over: Partial<DaftarEntry>): DaftarEntry => ({
   other_name: "Hany",
   direction: "i_owe",
   amount: 200,
+  paid: 0,
   currency: "EGP",
   note: null,
   status: "pending",

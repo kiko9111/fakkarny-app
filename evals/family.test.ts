@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { understand } from "../packages/shared/src/understand";
 import { gotActs, scoreFamily, summarizeFamily } from "./family-score";
 import { EvalCase } from "./score";
+import { flexActions } from "../apps/api/src/pipeline/flex";
 
 const load = (dir: string, file: string) =>
   readFileSync(join(__dirname, dir, file), "utf8")
@@ -14,7 +15,9 @@ const load = (dir: string, file: string) =>
 const run = (cases: EvalCase[]) =>
   cases.map((c) => {
     const u = understand({ text: c.message, nowLocal: c.now, history: c.history, openItems: c.open_items, app: c.app });
-    return scoreFamily(c, { reply: ["تمام."], create_items: u.create_items, update_items: u.update_items, app_actions: u.app_actions, ask: u.ask } as never);
+    // As the server runs it: the rule engine, then the flex step (repeat rules, part payback, bills).
+    const f = flexActions({ create_items: u.create_items, update_items: u.update_items, app_actions: u.app_actions, ask: u.ask }, { text: c.message, nowLocal: c.now, openItems: c.open_items });
+    return scoreFamily(c, { reply: ["تمام."], create_items: f.create_items, update_items: f.update_items, app_actions: f.app_actions, ask: f.ask } as never);
   });
 
 // The rule engine on the core loop (money and tasks between family members). The floors sit a

@@ -5,6 +5,8 @@ import { groupUpcoming, summarizeDebts } from "./group";
 const item = (o: Partial<Item>): Item => ({
   id: o.title ?? "x",
   user_id: "",
+  repeat_rule: null,
+  money: null,
   type: "reminder",
   title: "x",
   due_at: null,

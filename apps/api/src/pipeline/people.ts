@@ -79,8 +79,9 @@ export function buildPeople(input: Input): PersonFacts[] {
     const p = get(mine ? e.otherName : e.creator?.name);
     if (!p) continue;
     const owedToUser = mine ? e.direction === "owed_to_me" : e.direction === "i_owe";
-    if (owedToUser) p.owesUser += Number(e.amount);
-    else p.userOwes += Number(e.amount);
+    const left = Number(e.amount) - Number(e.paid ?? 0);
+    if (owedToUser) p.owesUser += left;
+    else p.userOwes += left;
   }
   const days = new Map<PersonFacts, number[]>();
   for (const d of input.closedDebts) {

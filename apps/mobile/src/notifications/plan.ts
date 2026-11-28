@@ -7,7 +7,7 @@
  * - "Always direct" (settings) → only the clear version, at remind time.
  * Local notifications fire offline, which is why reminders live on the phone.
  */
-import { nextOccurrences } from "@fakkarni/shared";
+import { nextOccurrences, ruleOccurrences, type RepeatRule } from "@fakkarni/shared";
 
 export interface ReminderItem {
   id: string;
@@ -20,6 +20,8 @@ export interface ReminderItem {
   /** Ring like an alarm (own channel, sound, through Do Not Disturb where allowed). Only when the user asked. */
   alarm?: boolean;
   repeat_every_minutes?: number | null;
+  /** How it repeats by the calendar ("every Sun and Tue at 8 PM", "day 1 of every month"). */
+  repeat_rule?: RepeatRule | null;
   follow_up_at?: string | null;
 }
 
@@ -82,6 +84,8 @@ export function planReminderNotifications(
     followupText?: (title: string) => string;
     /** Waking hours, for repeating reminders and follow-ups. Defaults to always awake. */
     awake?: (at: Date) => boolean;
+    /** The phone's time zone, for repeat rules (local days and times). Defaults to the device's. */
+    tz?: string;
   },
 ): PlannedNotification[] {
   if (item.status !== "open") return [];
@@ -89,6 +93,21 @@ export function planReminderNotifications(
   const remind = item.remind_at ? new Date(item.remind_at) : due;
   if (!remind) return [];
   const awake = opts.awake ?? (() => true);
+
+  // Repeating by the calendar: the rule's next times in the phone's zone, as the user set them
+  // (not limited to waking hours: they chose the time).
+  if (item.repeat_rule) {
+    const tz = opts.tz ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return ruleOccurrences(item.repeat_rule, tz, new Date(opts.now.getTime() - 1), REPEAT_SLOTS).filter((d) => d.getTime() > opts.now.getTime()).map((date) => ({
+      identifier: repeatId(item.id, date),
+      date,
+      body: item.nudge ?? item.title,
+      kind: "repeat" as const,
+      itemId: item.id,
+      title: item.title,
+      ...(item.alarm ? { alarm: true } : {}),
+    }));
+  }
 
   // Repeating ("every hour"): the next occurrences from the same anchor the server uses, awake hours only.
   if (item.repeat_every_minutes) {

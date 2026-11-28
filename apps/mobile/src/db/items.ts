@@ -1,21 +1,34 @@
-import type { Item } from "@fakkarni/shared";
+import { readMoney, readRule, type Item } from "@fakkarni/shared";
 import { getDb } from "./database";
 import { itemsByIdsSql, itemStatusesSql } from "./sql";
 
-interface Row extends Omit<Item, "important" | "alarm" | "user_id" | "place" | "place_on"> {
+interface Row extends Omit<Item, "important" | "alarm" | "user_id" | "place" | "place_on" | "repeat_rule" | "money"> {
   important: number;
+  repeat_rule?: string | null;
+  money?: string | null;
   alarm: number | null;
   place?: string | null;
   place_on?: string | null;
 }
 
-const toItem = (r: Row): Item => ({
+const parseJson = (s: string | null | undefined): unknown => {
+  if (!s) return null;
+  try {
+    return JSON.parse(s);
+  } catch {
+    return null;
+  }
+};
+
+export const toItem = (r: Row): Item => ({
   ...r,
   user_id: "",
   important: r.important === 1,
   alarm: r.alarm === 1,
   repeat_every_minutes: r.repeat_every_minutes ?? null,
   place: r.place ?? null,
+  repeat_rule: readRule(parseJson(r.repeat_rule)),
+  money: readMoney(parseJson(r.money)),
   place_on: r.place_on === "leave" ? "leave" : r.place_on === "arrive" ? "arrive" : null,
 });
 
@@ -55,7 +68,7 @@ export async function listDebts(): Promise<Item[]> {
 export async function listScheduled(): Promise<Item[]> {
   const db = await getDb();
   const rows = await db.getAllAsync<Row>(
-    "SELECT * FROM items WHERE status = 'open' AND type IN ('reminder','task') AND (repeat_every_minutes IS NOT NULL OR follow_up_at IS NOT NULL OR remind_at IS NOT NULL)",
+    "SELECT * FROM items WHERE status = 'open' AND type IN ('reminder','task') AND (repeat_every_minutes IS NOT NULL OR repeat_rule IS NOT NULL OR follow_up_at IS NOT NULL OR remind_at IS NOT NULL)",
   );
   return rows.map(toItem);
 }

@@ -267,6 +267,10 @@ model Item {
   followedUpAt       DateTime?      @map("followed_up_at")
   // Repeating reminder: minutes between occurrences; remindAt moves forward each time.
   repeatEveryMinutes Int?           @map("repeat_every_minutes")
+  /// A repeat rule (shared RepeatRule: weekdays, a day of the month, yearly, until, N times). Wins over repeatEveryMinutes.
+  repeatRule         Json?          @map("repeat_rule")
+  /// Money that comes with the reminder (shared ItemMoney): a recurring bill or a debt's instalment.
+  money              Json?
   /// Place reminder: the words for the place ("the supermarket"). Coordinates never reach the server.
   place              String?
   /// "arrive" or "leave".
@@ -409,6 +413,8 @@ model DaftarEntry {
   // From the creator's side: owed_to_me = the other person owes the creator.
   direction    DebtDirection
   amount       Decimal       @db.Decimal(12, 2)
+  /// Paid back so far (2026-11-28): what is left is amount - paid. Settled when nothing is left.
+  paid         Decimal       @default(0) @db.Decimal(12, 2)
   currency     String        @default("EGP")
   note         String?
   status       DaftarStatus  @default(pending)

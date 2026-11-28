@@ -41,6 +41,8 @@ export interface StatusItem {
   remindAt: Date | null;
   dueAt: Date | null;
   repeatEveryMinutes: number | null;
+  /** A repeat rule: like repeatEveryMinutes, never "still open" (old callers omit it). */
+  repeatRule?: unknown;
   followUpAt: Date | null;
   debtPerson: string | null;
   debtAmount: number | null;
@@ -135,7 +137,7 @@ export function planStatusCheck(input: StatusInput): StatusCheck | null {
   if (ignored >= IGNORED_BEFORE_BACKOFF && last && now.getTime() - last.at.getTime() < BACKOFF_H * 3600_000) return null;
 
   const askedWithin = (subject: string, days: number) => history.some((h) => h.subject === subject && now.getTime() - h.at.getTime() < days * DAY);
-  const open = input.items.filter((i) => i.status === "open" && !i.repeatEveryMinutes);
+  const open = input.items.filter((i) => i.status === "open" && !i.repeatEveryMinutes && !i.repeatRule);
 
   // 1. A reminder or task whose time has passed and is still open.
   const passed = open

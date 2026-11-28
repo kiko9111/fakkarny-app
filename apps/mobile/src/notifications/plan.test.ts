@@ -14,6 +14,15 @@ const dentist: ReminderItem = {
 };
 
 describe("planReminderNotifications", () => {
+  it("rings a repeat rule at its own days and time in the phone's zone, one identifier each", () => {
+    const rule = { freq: "week" as const, every: 1, days: [0, 2], month_day: null, nth: null, month: null, times: ["20:00"], start: "2026-11-22", until: null, count: 3, skip: [] };
+    const p = planReminderNotifications({ ...dentist, due_at: null, remind_at: "2026-11-22T18:00:00.000Z", repeat_rule: rule }, { now, alwaysDirect: false, clearText, tz: "Africa/Cairo" });
+    // Sun 22, Tue 24, Sun 29 Nov at 20:00 Cairo; the count stops it at three.
+    expect(p.map((n) => n.date.toISOString())).toEqual(["2026-11-22T18:00:00.000Z", "2026-11-24T18:00:00.000Z", "2026-11-29T18:00:00.000Z"]);
+    expect(new Set(p.map((n) => n.identifier)).size).toBe(3);
+    expect(p.every((n) => n.kind === "repeat" && itemIdOf(n.identifier) === "d1")).toBe(true);
+  });
+
   it("sends the indirect hint, then a clear backup 30 min before", () => {
     const p = planReminderNotifications(dentist, { now, alwaysDirect: false, clearText });
     expect(p.map((n) => [n.kind, n.date.toISOString()])).toEqual([
