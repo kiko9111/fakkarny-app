@@ -4,7 +4,10 @@
  * kind for look-alikes? Pure: flex.ts feeds it the actions after the conversation's flex step.
  */
 import type { AppAction, CreateItemAction, RepeatRule, UpdateItemAction } from "@fakkarni/shared";
+import { fold } from "@fakkarni/shared";
 import { mentions } from "../apps/api/src/pipeline/flex";
+
+const KNOWN_KEYS = new Set(["code", "phone", "address", "place", "link", "size", "note"]);
 
 export interface FlexCase {
   id: string;
@@ -21,6 +24,9 @@ export interface FlexCase {
     bill?: { amount: number; freq: string; month_day?: number; every?: number };
     none?: boolean;
     none_payment?: boolean;
+    /** Step 2: details on what the turn made or on an open plan (known keys must match; any other label is the user's own). */
+    details?: { key: string; value: string }[];
+    rotation?: { people: string[]; freq?: string; title?: string; days?: number[] };
   };
 }
 
@@ -112,5 +118,35 @@ export function scoreFlex(c: FlexCase, out: FlexOut): { ok: boolean; problems: s
     if (payments.length) p.push("made a part payment");
   }
   if (e.none_payment && payments.length) p.push("made a part payment");
+  const gotDetails = [...out.create_items.flatMap((i) => i.details ?? []), ...out.update_items.flatMap((u) => u.details ?? [])];
+  const turns = out.app_actions.filter((a) => a.kind === "rotate_chore");
+  if (e.details) {
+    for (const want of e.details) {
+      const hit = gotDetails.find((d) => fold(d.value).replace(/\s+/g, " ").trim() === fold(want.value).replace(/\s+/g, " ").trim());
+      if (!hit) p.push(`no detail «${want.value}»`);
+      else if (KNOWN_KEYS.has(want.key) && hit.key !== want.key) p.push(`key ${hit.key}≠${want.key}`);
+    }
+    if (gotDetails.length > e.details.length) p.push(`extra details ${gotDetails.length - e.details.length}`);
+    const open = c.open_items?.[0];
+    if (open && !out.update_items.some((u) => u.id === open.id && u.details?.length)) p.push("not on the open plan");
+    if (turns.length) p.push("made a rotation");
+  }
+  if (e.rotation) {
+    const r = turns[0];
+    if (!r) p.push("no rotation");
+    else {
+      const got = r.people ?? [];
+      if (got.length !== e.rotation.people.length || !e.rotation.people.every((n) => got.some((g) => anyName(g, [n])))) p.push(`people ${got.join("|")}≠${e.rotation.people.join("|")}`);
+      const rule = r.repeat_rule;
+      if (e.rotation.freq && rule?.freq !== e.rotation.freq) p.push(`freq ${rule?.freq}≠${e.rotation.freq}`);
+      if (e.rotation.days && !sameSet(rule?.days ?? [], e.rotation.days)) p.push(`days ${rule?.days}≠${e.rotation.days}`);
+      if (e.rotation.title && !(r.title && (fold(r.title).includes(fold(e.rotation.title)) || fold(e.rotation.title).includes(fold(r.title))))) p.push(`title «${r.title}»≠«${e.rotation.title}»`);
+    }
+    if (rules.length || intervals.length) p.push("also made a repeating reminder");
+  }
+  if (e.none) {
+    if (gotDetails.length) p.push("made details");
+    if (turns.length) p.push("made a rotation");
+  }
   return { ok: p.length === 0, problems: p };
 }

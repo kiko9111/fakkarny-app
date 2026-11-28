@@ -1,4 +1,5 @@
 import { ItemMoney, RepeatRule } from "./repeat-rule";
+import { ItemDetails } from "./details";
 import { z } from "zod";
 import { DebtDirection, ItemStatus, ItemType, MemoryKind } from "./enums";
 import { AppAction, MAX_APP_ACTIONS } from "./chat-actions";
@@ -41,6 +42,8 @@ export const CreateItemAction = z.object({
   repeat_rule: RepeatRule.optional(),
   /** A recurring bill or a debt's instalment, read by code. */
   money: ItemMoney.optional(),
+  /** Details on the plan ("رقم الحجز: 4521", a link, an address): set by code (details.ts), never the model. */
+  details: ItemDetails.optional(),
 });
 export type CreateItemAction = z.infer<typeof CreateItemAction>;
 
@@ -58,6 +61,8 @@ export const UpdateItemAction = z.object({
   place_on: PlaceOn.optional(),
   /** A repeat rule read by code; null stops the rule. */
   repeat_rule: RepeatRule.nullable().optional(),
+  /** Details added to a plan already there (merged with what it has). Set by code. */
+  details: ItemDetails.optional(),
 });
 export type UpdateItemAction = z.infer<typeof UpdateItemAction>;
 

@@ -6,6 +6,7 @@ import type { FriendModel, FriendModelResult } from "../ai/model";
 import { hasTestDb, resetDb, testPrisma } from "../../test/db";
 import { createConversationPipeline } from "./conversation";
 import { postDueReminders } from "../proactive/tick";
+import { runRotationTick } from "../rotations/store";
 
 const usage = { input_tokens: 100, output_tokens: 20, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
 
@@ -88,5 +89,41 @@ describe.skipIf(!hasTestDb)("flex step in the conversation", () => {
     // Saying it again doesn't make a second instalment reminder.
     await app.inject({ method: "POST", url: "/messages", headers, payload: phone("كريم هيرجع الـ4000 على 4 شهور") });
     expect(await prisma.item.count({ where: { type: "reminder" } })).toBe(1);
+  });
+
+  it("phone brain: details go on the plan made, and on a plan already there", async () => {
+    const app = buildApp({ logger: false }, { prisma, now: () => now, pipeline: createConversationPipeline({ model: model([]) }) });
+    const res = await app.inject({ method: "POST", url: "/messages", headers, payload: phone("فكرني بالدكتور بكرة الساعة 5، رقم الحجز: 4521") });
+    const body = PostMessageResponse.parse(res.json());
+    expect(body.items[0]!.details).toEqual([{ key: "code", value: "4521" }]);
+    const item = await prisma.item.findUniqueOrThrow({ where: { id: body.items[0]!.id } });
+    const res2 = await app.inject({ method: "POST", url: "/messages", headers, payload: phone(`ضيف على ${item.title}: العنوان 12 شارع التحرير`) });
+    expect(res2.statusCode).toBe(201);
+    const after = await prisma.item.findUniqueOrThrow({ where: { id: item.id } });
+    expect(after.details).toEqual([{ key: "code", value: "4521" }, { key: "address", value: "12 شارع التحرير" }]);
+  });
+
+  it("phone brain: a chore by turns waits for a tap, then the tick says whose turn it is", async () => {
+    const app = buildApp({ logger: false }, { prisma, now: () => now, pipeline: createConversationPipeline({ model: model([]) }) });
+    const res = await app.inject({ method: "POST", url: "/messages", headers, payload: phone("الغسيل بالدور بين سارة وعمر كل يوم الساعة 8 بالليل") });
+    const body = PostMessageResponse.parse(res.json());
+    const msg = body.replies.find((r) => r.actions?.some((c) => c.kind === "rotate_chore"))!;
+    const c = msg.actions!.find((x) => x.kind === "rotate_chore")!;
+    expect(c.status).toBe("pending");
+    expect(await prisma.rotation.count()).toBe(0);
+    const tap = await app.inject({ method: "POST", url: `/messages/${msg.id}/actions/${c.id}`, headers, payload: { confirm: true } });
+    expect(tap.statusCode).toBe(200);
+    const r = await prisma.rotation.findFirstOrThrow();
+    expect(r.title).toBe("الغسيل");
+    expect(r.nextAt?.toISOString()).toBe("2026-11-19T18:00:00.000Z");
+    // 20:00 Cairo: Sara's turn is told to the user (Sara isn't on Zaki); tomorrow it's Omar's.
+    expect(await runRotationTick({ prisma }, new Date("2026-11-19T18:00:30.000Z"))).toBe(1);
+    const line = await prisma.message.findFirstOrThrow({ where: { clientId: { startsWith: "turn:" } } });
+    expect(line.text).toContain("سارة");
+    const moved = await prisma.rotation.findFirstOrThrow();
+    expect(moved.turn).toBe(1);
+    expect(moved.nextAt?.toISOString()).toBe("2026-11-20T18:00:00.000Z");
+    const list = await app.inject({ method: "GET", url: "/rotations", headers });
+    expect(list.json().rotations[0]).toMatchObject({ title: "الغسيل", turn: 1, mine: true });
   });
 });

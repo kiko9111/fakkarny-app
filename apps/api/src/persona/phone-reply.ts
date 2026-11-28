@@ -201,6 +201,7 @@ export function templateReply(u: Understood, nowLocal: string, lang: ReplyLang, 
     const t = titles[up.id] ?? (ar ? "دي" : "that");
     if (up.status === "done") parts.push(ar ? `برافو! «${t}» خلصت ✅` : `Nice, «${t}» is done ✅`);
     else if (up.status === "cancelled") parts.push(ar ? `لغيت «${t}»` : `«${t}» is cancelled`);
+    else if (up.details?.length) parts.push(ar ? `ضفت التفاصيل على «${t}» 📝` : `Added the details to «${t}» 📝`);
     else if (up.repeat_rule) parts.push(ar ? `«${t}»: ${describeRule(up.repeat_rule, "ar")}` : `«${t}»: ${describeRule(up.repeat_rule, "en")}`);
     else if (up.due_at_local) parts.push(ar ? `نقلت «${t}» لـ${whenWords(up.due_at_local, nowLocal, lang)}` : `Moved «${t}» to ${whenWords(up.due_at_local, nowLocal, lang)}`);
   }

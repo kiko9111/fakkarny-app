@@ -13,6 +13,7 @@ function item(over: Partial<Item> & { id: string }): Item {
     user_id: "u",
     repeat_rule: null,
     money: null,
+    details: null,
     type: "reminder",
     title: "Call mom",
     due_at: null,

@@ -27,3 +27,5 @@ export * from "./local";
 export * from "./care";
 export * from "./features";
 export * from "./repeat-rule";
+export * from "./details";
+export * from "./rotation";

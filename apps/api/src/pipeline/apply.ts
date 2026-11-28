@@ -1,4 +1,4 @@
-import { readRule, ruleOccurrences, type FriendResponse } from "@fakkarni/shared";
+import { mergeDetails, readDetails, readRule, ruleOccurrences, type FriendResponse } from "@fakkarni/shared";
 import { Prisma, type Item, type Memory, type Message, type PrismaClient, type User } from "../generated/prisma/client";
 import { localToUtc } from "../lib/time";
 import { finishForItems } from "../tasks/store";
@@ -76,6 +76,7 @@ export async function applyActions(prisma: PrismaClient, input: ApplyInput): Pro
             repeatEveryMinutes: repeat,
             ...(c.repeat_rule ? { repeatRule: c.repeat_rule } : {}),
             ...(c.money ? { money: c.money } : {}),
+            ...(c.details?.length ? { details: c.details } : {}),
             important: c.important ?? false,
             alarm: c.alarm ?? false,
             place: c.place ?? null,
@@ -92,9 +93,10 @@ export async function applyActions(prisma: PrismaClient, input: ApplyInput): Pro
 
     if (input.response.update_items.length) {
       const ids = input.response.update_items.map((u) => u.id);
-      const rows = await tx.item.findMany({ where: { userId: user.id, id: { in: ids.filter(isUuid) } }, select: { id: true, repeatRule: true } });
+      const rows = await tx.item.findMany({ where: { userId: user.id, id: { in: ids.filter(isUuid) } }, select: { id: true, repeatRule: true, details: true } });
       const owned = new Set(rows.map((r) => r.id));
       const rules = new Map(rows.map((r) => [r.id, readRule(r.repeatRule)]));
+      const had = new Map(rows.map((r) => [r.id, readDetails(r.details)]));
       for (const u of input.response.update_items) {
         if (!owned.has(u.id)) continue;
         const data: Prisma.ItemUpdateInput = {};
@@ -120,6 +122,7 @@ export async function applyActions(prisma: PrismaClient, input: ApplyInput): Pro
           data.repeatRule = u.repeat_rule;
           data.repeatEveryMinutes = null;
         } else if (u.repeat_rule === null) data.repeatRule = Prisma.DbNull;
+        if (u.details?.length) data.details = mergeDetails(had.get(u.id), u.details);
         if (typeof u.alarm === "boolean") data.alarm = u.alarm;
         if (u.place) {
           data.place = u.place;

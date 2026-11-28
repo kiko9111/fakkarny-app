@@ -2,6 +2,7 @@ import type { FastifyBaseLogger } from "fastify";
 import { PgBoss } from "pg-boss";
 import { runTick, type TickDeps } from "../proactive/tick";
 import { runCareTick } from "../care/tick";
+import { runRotationTick } from "../rotations/store";
 import { checkPushReceipts } from "../proactive/push-receipts";
 import type { ReceiptChecker } from "../proactive/push";
 
@@ -42,6 +43,9 @@ export async function startJobs(connectionString: string, deps: TickDeps & { log
   await boss.work(CARE_QUEUE, async () => {
     const lines = await runCareTick(deps);
     if (lines) deps.log.info({ lines }, "care lines sent");
+    // Chores by turns ride on the same minute.
+    const turns = await runRotationTick(deps);
+    if (turns) deps.log.info({ turns }, "turn lines sent");
   });
 
   await boss.createQueue(HOUSEKEEPING_QUEUE, { policy: "exclusive", retryLimit: 0, expireInSeconds: 300 });

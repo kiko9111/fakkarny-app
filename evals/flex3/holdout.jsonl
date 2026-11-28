@@ -1,0 +1,25 @@
+{"id": "flex3h-view-1", "area": "view", "message": "اعرضلي مصاريف المدرسة الشهر ده", "now": "2026-11-19T10:00", "expect": {"view": {"subject": "spending", "period": "month", "section": "المدرسة", "pin": false}}}
+{"id": "flex3h-view-2", "area": "view", "message": "spending on groceries last month?", "now": "2026-11-19T10:00", "expect": {"view": {"subject": "spending", "period": "last_month", "section": "groceries", "pin": false}}}
+{"id": "flex3h-view-3", "area": "view", "message": "طارق عليه فلوس قد ايه؟", "now": "2026-11-19T10:00", "expect": {"view": {"subject": "debts", "person": "طارق", "pin": false}}}
+{"id": "flex3h-view-4", "area": "view", "message": "how much does Hana owe me", "now": "2026-11-19T10:00", "expect": {"view": {"subject": "debts", "person": "Hana", "pin": false}}}
+{"id": "flex3h-view-5", "area": "view", "message": "warini mawa3idy bokra", "now": "2026-11-19T10:00", "expect": {"view": {"subject": "plans", "period": "tomorrow", "pin": false}}}
+{"id": "flex3h-view-6", "area": "view", "message": "what's on this week", "now": "2026-11-19T10:00", "expect": {"view": {"subject": "plans", "period": "week", "pin": false}}}
+{"id": "flex3h-view-7", "area": "view", "message": "المهام اللي اديتها لملك", "now": "2026-11-19T10:00", "expect": {"view": {"subject": "tasks", "person": "ملك", "pin": false}}}
+{"id": "flex3h-view-8", "area": "view", "message": "eh el list", "now": "2026-11-19T10:00", "expect": {"view": {"subject": "lists", "pin": false}}}
+{"id": "flex3h-view-9", "area": "view", "message": "how much did i spend this month on the kids", "now": "2026-11-19T10:00", "expect": {"view": {"subject": "spending", "period": "month", "section": "kids", "pin": false}}}
+{"id": "flex3h-pin-1", "area": "pin", "message": "ثبت مصاريف البيت على الشاشة الرئيسية", "now": "2026-11-19T10:00", "expect": {"view": {"subject": "spending", "section": "البيت", "pin": true}}}
+{"id": "flex3h-pin-2", "area": "pin", "message": "keep my week's plans pinned on today", "now": "2026-11-19T10:00", "expect": {"view": {"subject": "plans", "period": "week", "pin": true}}}
+{"id": "flex3h-pin-3", "area": "pin", "message": "ثبتلي اللي على هبة", "now": "2026-11-19T10:00", "expect": {"view": {"subject": "debts", "person": "هبة", "pin": true}}}
+{"id": "flex3h-save-1", "area": "save", "message": "اعمل قالب للتمرين: جزمة، فوطة، ميه، سماعات", "now": "2026-11-19T10:00", "expect": {"template_save": {"name": "التمرين", "items": ["جزمة", "فوطة", "ميه", "سماعات"]}}}
+{"id": "flex3h-save-2", "area": "save", "message": "create a template for picnic: blanket, sandwiches, juice, ball", "now": "2026-11-19T10:00", "expect": {"template_save": {"name": "picnic", "items": ["blanket", "sandwiches", "juice", "ball"]}}}
+{"id": "flex3h-save-3", "area": "save", "message": "e3mel checklist esmaha safar: basbor, charger, felos", "now": "2026-11-19T10:00", "expect": {"template_save": {"name": "safar", "items": ["basbor", "charger", "felos"]}}}
+{"id": "flex3h-save-4", "area": "save", "message": "احفظ قايمة جاهزة اسمها رمضان: تمر، عصير، ياميش", "now": "2026-11-19T10:00", "expect": {"template_save": {"name": "رمضان", "items": ["تمر", "عصير", "ياميش"]}}}
+{"id": "flex3h-use-1", "area": "use", "message": "استخدم روتين الصبح بكرة 6", "now": "2026-11-19T10:00", "expect": {"template_use": {"name": "روتين الصبح", "count": 3, "time": "2026-11-20T06:00"}}, "templates": [{"name": "روتين الصبح", "items": ["صحيان", "فطار", "لبس"]}]}
+{"id": "flex3h-use-2", "area": "use", "message": "use the picnic template on friday", "now": "2026-11-19T10:00", "expect": {"template_use": {"name": "picnic", "count": 4}}, "templates": [{"name": "picnic", "items": ["blanket", "sandwiches", "juice", "ball"]}]}
+{"id": "flex3h-use-3", "area": "use", "message": "طبقلي قالب روتين الصبح", "now": "2026-11-19T10:00", "expect": {"template_use": {"name": "روتين الصبح", "count": 3}}, "templates": [{"name": "روتين الصبح", "items": ["صحيان", "فطار", "لبس"]}]}
+{"id": "flex3h-use-4", "area": "use", "message": "picnic checklist tomorrow 10am", "now": "2026-11-19T10:00", "expect": {"template_use": {"name": "picnic", "count": 4, "time": "2026-11-20T10:00"}}, "templates": [{"name": "picnic", "items": ["blanket", "sandwiches", "juice", "ball"]}]}
+{"id": "flex3h-none-1", "area": "none", "message": "the picnic was so nice", "now": "2026-11-19T10:00", "expect": {"none": true}, "templates": [{"name": "picnic", "items": ["blanket", "sandwiches", "juice", "ball"]}]}
+{"id": "flex3h-none-2", "area": "none", "message": "show me how to cook molokhia", "now": "2026-11-19T10:00", "expect": {"none": true}}
+{"id": "flex3h-none-3", "area": "none", "message": "pin el visa nseeto", "now": "2026-11-19T10:00", "expect": {"none": true}}
+{"id": "flex3h-none-4", "area": "none", "message": "صرفت 150 مواصلات", "now": "2026-11-19T10:00", "expect": {"none": true}}
+{"id": "flex3h-none-5", "area": "none", "message": "fakarny el sob7 el sa3a 6", "now": "2026-11-19T10:00", "expect": {"none": true}, "templates": [{"name": "روتين الصبح", "items": ["صحيان", "فطار", "لبس"]}]}

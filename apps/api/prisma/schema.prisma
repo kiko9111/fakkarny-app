@@ -186,6 +186,7 @@ model User {
   gameyaSeats     GameyaMember[]     @relation("GameyaSeat")
   careMedsMade    CareMed[]          @relation("CareMedMaker")
   careMedsFor     CareMed[]          @relation("CareMedPerson")
+  rotations       Rotation[]
   careDosesMarked CareDose[]         @relation("CareDoseMarker")
   trackers        Tracker[]
   moneySections   MoneySection[]
@@ -271,6 +272,8 @@ model Item {
   repeatRule         Json?          @map("repeat_rule")
   /// Money that comes with the reminder (shared ItemMoney): a recurring bill or a debt's instalment.
   money              Json?
+  // Details on the plan ([{key, value}], code-read: a booking code, a phone, an address, "label: value").
+  details            Json?
   /// Place reminder: the words for the place ("the supermarket"). Coordinates never reach the server.
   place              String?
   /// "arrive" or "leave".
@@ -357,6 +360,7 @@ model Circle {
   moneySections MoneySection[]
   splits        Split[]
   careMeds      CareMed[]
+  rotations     Rotation[]
 
   @@map("circles")
 }
@@ -949,4 +953,31 @@ model CareDose {
 
   @@unique([medId, dueAt])
   @@map("care_doses")
+}
+
+// A chore that rotates between people ("الغسيل بالدور بين سارة وعمر كل يوم"), 2026-11-28.
+// Each time it comes round, the person whose turn it is hears it (a member: chat line + push;
+// anyone else: the creator is told whose turn it is). people: [{name, user_id}] in turn order.
+model Rotation {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  circleId   String?   @map("circle_id") @db.Uuid
+  title      String
+  people     Json
+  // Whose turn the next time is (index into people).
+  turn       Int       @default(0)
+  repeatRule Json      @map("repeat_rule")
+  timeZone   String    @map("time_zone")
+  nextAt     DateTime? @map("next_at")
+  active     Boolean   @default(true)
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @default(now()) @updatedAt @map("updated_at")
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  circle Circle? @relation(fields: [circleId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([circleId])
+  @@index([active, nextAt])
+  @@map("rotations")
 }

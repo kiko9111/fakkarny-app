@@ -1,6 +1,7 @@
 import Constants from "expo-constants";
 import {
   CareMed,
+  Rotation,
   CareMedResponse,
   CareHistoryResponse,
   type CareDay,
@@ -1071,6 +1072,18 @@ export async function getMedHistory(id: string): Promise<CareDay[]> {
   return CareHistoryResponse.parse(await request(`/care/meds/${id}/history`)).days;
 }
 
+// Chores by turns (2026-11-28): set up from the chat; the list, Stop and Skip live on /rotations.
+const parseRotations = (raw: unknown): Rotation[] => eachValid(Rotation.safeParse, (raw as { rotations?: unknown } | null)?.rotations);
+export async function listRotations(): Promise<Rotation[]> {
+  return cachedGet("/rotations", parseRotations);
+}
+export const peekRotations = (): Rotation[] | null => peek("/rotations", parseRotations);
+export async function rotationAction(id: string, action: "stop" | "skip"): Promise<void> {
+  const answer = (await request(`/rotations/${id}/${action}`, { method: "POST" })) as { rotation?: unknown };
+  const r = Rotation.safeParse(answer?.rotation);
+  saved("/rotations", parseRotations, (old) => ({ rotations: action === "stop" ? old.filter((x) => x.id !== id) : old.map((x) => (x.id === id && r.success ? r.data : x)) }));
+}
+
 // Every tab in one answer (GET /bootstrap, servers from 2026-11-26). The server runs each screen's
 // own GET as this caller and returns their texts together; each is checked with its screen's
 // parser here, exactly like a single answer, before it replaces a saved copy.
@@ -1087,6 +1100,7 @@ const PARSERS: [RegExp, (raw: unknown) => unknown][] = [
   [/^\/lists$/, parseLists],
   [/^\/gameyas$/, parseGameyas],
   [/^\/care$/, parseCare],
+  [/^\/rotations$/, parseRotations],
   [/^\/circles\/[^/]+$/, parseCircle],
   [/^\/circles\/[^/]+\/feed$/, parseFeed],
   [/^\/circles\/[^/]+\/trackers$/, parseShared],

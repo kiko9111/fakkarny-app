@@ -1,5 +1,7 @@
 import {
+  findDetails,
   fold,
+  parseRotation,
   isPlainInterval,
   localOf,
   parseRepeat,
@@ -387,17 +389,96 @@ function titleOf(text: string): string {
 
 /** All of it, in order. Never on a crisis turn or a forwarded message (the caller checks). */
 export function flexActions<A extends Actions>(actions: A, input: FlexInput): A {
+  const turns = rotation(actions, input);
+  if (turns) return turns as A;
+  return withDetails(moneyAndRepeat(actions, input), input) as A;
+}
+
+// ---------- step 2: rotating chores and details ----------
+
+/** "الغسيل بالدور بين سارة وعمر كل يوم": one rotate_chore action instead of the reminders the turn made. */
+function rotation(a: Actions, input: FlexInput): Actions | null {
+  const found = parseRotation(input.text, input.workdays);
+  if (!found) return null;
+  const today = input.nowLocal.slice(0, 10);
+  const time = repeatClock(input.text);
+  const rule = ruleFrom({ ...found.spec, times: found.spec.times.length ? found.spec.times : [time ?? (/(?:بالليل|night|evening|العشا|el leil)/.test(fold(input.text)) ? "20:00" : "09:00")] }, `${today}T${time ?? "09:00"}`, today);
+  const kept = a.create_items.filter((i) => i.type === "debt" || i.type === "note");
+  return {
+    ...a,
+    ask: null,
+    create_items: kept.filter((i) => i.type === "debt"),
+    update_items: [],
+    app_actions: [
+      ...(a.app_actions ?? []).filter((x) => !["assign_task", "list_add", "ask_circle", "create_tracker"].includes(x.kind)),
+      { kind: "rotate_chore", title: found.title || (input.lang === "en" ? "Chore" : "المهمة"), people: found.people, repeat_rule: rule },
+    ],
+  };
+}
+
+const ADD_TO = /^(?:ضيف|ضيفي|زود|اكتب|سجل|حط|add|put|dif|zawed|ekteb)(?:\s+(?:ملاحظه|ملاحظة|a note|note|تفاصيل|details?))?\s+(?:علي|على|ع|لـ|ل|في|عند|to|on|in|for|3ala|le|l)\s*/;
+
+/** Details ("رقم الحجز: 4521", a link, an address) on what the turn made, or on a plan already there. */
+function withDetails(a: Actions, input: FlexInput): Actions {
+  const f = fold(input.text).trim();
+  // "ضيف على دكتور السنان: …", "add to the meeting with Hany: …", "for the meeting with Hany, room: B12".
+  const adding = ADD_TO.test(f) || /^for the\s/.test(f);
+  if (adding) {
+    // The plan it names: its whole title, else most of its words in any script ("dentist el sennan").
+    const head = input.text.split(/[:：]/)[0]!;
+    const target = input.openItems
+      .filter((o) => o.type !== "debt")
+      .map((o) => {
+        const whole = fold(input.text).includes(fold(o.title)) || mentions(head, o.title);
+        const words = o.title.split(/\s+/).filter((w) => fold(w).replace(/^ال/, "").length >= 3);
+        const hits = words.filter((w) => mentions(head, w.replace(/^ال/, ""))).length;
+        return { o, score: whole ? 100 + o.title.length : hits };
+      })
+      .filter((x) => x.score > 0)
+      .sort((x, y) => y.score - x.score)[0];
+    if (target) {
+      const ft = fold(input.text);
+      const at = ft.indexOf(fold(target.o.title));
+      let rest = at >= 0 ? input.text.slice(at + target.o.title.length) : input.text.replace(/^[^:،,]+/, "");
+      rest = rest.replace(/^\s*[:：،,]\s*/, "").trim();
+      let details = findDetails(rest, { all: true }).details;
+      if (!details.length && rest) details = [{ key: "note", value: rest.replace(/^(?:note|ملاحظه|ملاحظة)\s*[:：]?\s*/i, "").slice(0, 200) }];
+      if (details.length) {
+        return {
+          ...a,
+          ask: null,
+          create_items: a.create_items.filter((i) => i.type === "debt"),
+          update_items: [...a.update_items.filter((u) => u.id !== target.o.id), { id: target.o.id, details }],
+          app_actions: (a.app_actions ?? []).filter((x) => x.kind !== "list_add"),
+        };
+      }
+    }
+  }
+  const made = a.create_items.findIndex((i) => i.type === "reminder" || i.type === "task");
+  const idx = made >= 0 ? made : a.create_items.findIndex((i) => i.type !== "debt" && i.type !== "list_item");
+  if (idx < 0) return a;
+  const { details } = findDetails(input.text);
+  if (!details.length) return a;
+  const item = a.create_items[idx]!;
+  // The plan's title loses the detail's words when the engine kept them ("الدكتور رقم الحجز 4521").
+  let title = item.title;
+  for (const d of details) title = title.replace(d.value, " ");
+  title = title.replace(/\s*(?:،|,|:)?\s*(?:(?:ال)?رقم (?:ال)?\S+|رقمه|رقمها|code|el code|room|link|note)?\s*$/i, "").replace(/\s+/g, " ").trim() || item.title;
+  const items = a.create_items.map((i, n) => (n === idx ? { ...i, title, details } : i));
+  return { ...a, create_items: items };
+}
+
+function moneyAndRepeat(actions: Actions, input: FlexInput): Actions {
   let a: Actions = actions;
   const paidPart = payment(a, input);
-  if (paidPart) return paidPart as A;
+  if (paidPart) return paidPart;
   const fromReminder = paidFromReminder(a, input);
-  if (fromReminder) return fromReminder as A;
+  if (fromReminder) return fromReminder;
   const inst = instalments(a, input);
-  if (inst) return inst as A;
+  if (inst) return inst;
   const spec = parseRepeat(input.text, input.workdays);
-  if (!spec) return a as A;
+  if (!spec) return a;
   const asBill = bill(a, input, spec);
-  if (asBill) return asBill as A;
-  a = withRule(a, input, spec);
-  return a as A;
+  if (asBill) return asBill;
+  return withRule(a, input, spec);
 }

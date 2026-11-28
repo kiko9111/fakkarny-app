@@ -1,4 +1,5 @@
 import { refreshFeatureGate } from "../analytics/funnel";
+import { readPeople } from "../rotations/store";
 import type { FastifyPluginAsync, preHandlerAsyncHookHandler } from "fastify";
 import { briefTopicLimit, DEFAULT_BRIEF_TIME, INSTALL_ID_HEADER, knownTopics, parseInstapayLink, PatchMeRequest, type ExportResponse, type MeResponse } from "@fakkarni/shared";
 import { z } from "zod";
@@ -88,7 +89,7 @@ export const meRoutes: FastifyPluginAsync<MeRoutesOptions> = async (app, opts) =
   app.get("/me/export", async (req) => {
     const where = { userId: req.user.id };
     const id = req.user.id;
-    const [messages, items, memories, summaries, circles, daftar, tasks, trackers, checkins, sessions, money, comments, splits, photos, pocket, listItems, linkTasks, gameyas, careMeds, careMarks] = await Promise.all([
+    const [messages, items, memories, summaries, circles, daftar, tasks, trackers, checkins, sessions, money, comments, splits, photos, pocket, listItems, linkTasks, gameyas, careMeds, careMarks, rotations] = await Promise.all([
       prisma.message.findMany({ where, orderBy: { createdAt: "asc" } }),
       prisma.item.findMany({ where, orderBy: { createdAt: "asc" } }),
       prisma.memory.findMany({ where, orderBy: { createdAt: "asc" } }),
@@ -113,6 +114,7 @@ export const meRoutes: FastifyPluginAsync<MeRoutesOptions> = async (app, opts) =
       prisma.gameya.findMany({ where: { OR: [{ ownerId: id }, { members: { some: { userId: id } } }] }, include: { members: { orderBy: { turn: "asc" } }, payments: true }, orderBy: { createdAt: "asc" } }),
       prisma.careMed.findMany({ where: { OR: [{ createdById: id }, { personUserId: id }] }, orderBy: { createdAt: "asc" } }),
       prisma.careDose.findMany({ where: { byUserId: id }, include: { med: { select: { name: true, personName: true } } }, orderBy: { dueAt: "asc" } }),
+      prisma.rotation.findMany({ where, orderBy: { createdAt: "asc" } }),
     ]);
     const res: ExportResponse = {
       exported_at: new Date().toISOString(),
@@ -149,6 +151,7 @@ export const meRoutes: FastifyPluginAsync<MeRoutesOptions> = async (app, opts) =
       })),
       care_meds: careMeds.map((m) => ({ person: m.personName, for_me: m.personUserId === id, added: m.createdById === id, name: m.name, dose: m.dose, times: m.times, time_zone: m.timeZone, note: m.note, active: m.active, created_at: m.createdAt.toISOString() })),
       care_marks: careMarks.map((d) => ({ medicine: d.med.name, person: d.med.personName, due_at: d.dueAt.toISOString(), status: d.status, marked_at: d.markedAt?.toISOString() ?? null })),
+      rotations: rotations.map((r) => ({ title: r.title, people: readPeople(r.people).map((p) => p.name), turn: r.turn, repeat_rule: r.repeatRule, active: r.active, created_at: r.createdAt.toISOString() })),
     };
     return res;
   });
