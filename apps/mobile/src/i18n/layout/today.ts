@@ -2,6 +2,11 @@ import type { SameKeys } from "./shape";
 
 // Layout rebuild: the Today tab (owner: the today area). Reached as t.lay.today.<key>. Same keys in both languages.
 const ar = {
+  /** Plans: chores that go by turns. */
+  turns: "بالدور",
+  turnNow: "الدور على {name}",
+  turnSkip: "الدور اللي بعده",
+  turnStop: "وقّف",
   /** The inbox's title with how many wait. */
   needsCount: "مستنيك · {n}",
   /** One line under a row of the inbox. Arabic about another person avoids gendered verbs. */
@@ -46,6 +51,10 @@ const ar = {
 };
 
 const en: SameKeys<typeof ar> = {
+  turns: "By turns",
+  turnNow: "{name}'s turn",
+  turnSkip: "Next person",
+  turnStop: "Stop",
   needsCount: "Needs you · {n}",
   taskFrom: "From {name}",
   handedIn: "{name} handed it in",

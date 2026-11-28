@@ -1587,6 +1587,23 @@ Rules:
     flex|holdout` in evals; flex.test.ts gates both at 95%). 2026-11-28: 15.1% → 100%, holdout unseen 96.8% →
     100%; family 196/200 and 80/81 unchanged (family.test.ts runs the engine plus flexActions).
 
+  Step 2, details and chores by turns:
+  - Details on any plan (packages/shared/src/details.ts, pure): `findDetails` reads links, Egyptian phone
+    numbers, "label: value" parts after the plan's own words, and known bare labels ("رقمه 0101…", "ticket
+    number 318", "size 36"); known labels map to keys (code, phone, address, place, link, size, note), any
+    other label is kept in the user's words. Items carry `details` [{key, value}] (≤ 8, JSON column,
+    migration details_rotations; phone SQLite v8). "ضيف على <plan>: …" / "add to <plan>: …" adds to an open
+    plan (`mergeDetails`; a same key replaces, notes add). Plan rows show the first detail.
+  - Chores by turns (packages/shared/src/rotation.ts `parseRotation`: a turn word, 2+ people, a repeat):
+    flex.ts turns it into app action `rotate_chore` (people, title, repeat_rule), a pending card (it reaches
+    others); confirmed, apps/api/src/rotations/store.ts makes a rotations row (people [{name, user_id}],
+    names resolved to members of the circle most of them are in). `runRotationTick` rides on the care-tick
+    minute: a member whose turn it is gets a chat line + push (client_id `turn:<id>:<ms>:<user>`), and the
+    creator is told when it is someone else's turn; outside the daily budget. GET /rotations (in /bootstrap,
+    PARSERS, prefetchAll), POST /rotations/:id/skip|stop; /me/export `rotations`. Home: Plans, "By turns".
+  - Evals: evals/flex2 (74 cases + 40-case holdout, written first; `npx tsx flex.ts --dir flex2 [--set
+    holdout]`): 18.9% → 74/74, holdout 25.0% → 39/40 unseen → 40/40.
+
 ## Milestones (PRD §8)
 - [x] M1 Skeleton: monorepo, Expo placeholder screens, Fastify /health, Prisma schema, shared zod types, vitest
 - [x] M2 Capture and local storage: chat UI, SQLite, outbox sync, POST/GET /messages

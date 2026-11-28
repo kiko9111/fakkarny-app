@@ -212,5 +212,6 @@ export const ExportResponse = z.object({
     .array(z.object({ person: z.string(), for_me: z.boolean(), added: z.boolean(), name: z.string(), dose: z.string().nullable(), times: z.array(z.string()), time_zone: z.string(), note: z.string().nullable(), active: z.boolean(), created_at: z.string() }))
     .default([]),
   care_marks: z.array(z.object({ medicine: z.string(), person: z.string(), due_at: z.string(), status: z.string().nullable(), marked_at: z.string().nullable() })).default([]),
+  rotations: z.array(z.object({ title: z.string(), people: z.array(z.string()), turn: z.number(), repeat_rule: z.unknown(), active: z.boolean(), created_at: z.string() })).default([]),
 });
 export type ExportResponse = z.infer<typeof ExportResponse>;

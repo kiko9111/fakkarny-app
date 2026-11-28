@@ -1,8 +1,9 @@
-import { readMoney, readRule, type Item } from "@fakkarni/shared";
+import { readDetails, readMoney, readRule, type Item } from "@fakkarni/shared";
 import { getDb } from "./database";
 import { itemsByIdsSql, itemStatusesSql } from "./sql";
 
-interface Row extends Omit<Item, "important" | "alarm" | "user_id" | "place" | "place_on" | "repeat_rule" | "money"> {
+interface Row extends Omit<Item, "important" | "alarm" | "user_id" | "place" | "place_on" | "repeat_rule" | "money" | "details"> {
+  details?: string | null;
   important: number;
   repeat_rule?: string | null;
   money?: string | null;
@@ -29,6 +30,7 @@ export const toItem = (r: Row): Item => ({
   place: r.place ?? null,
   repeat_rule: readRule(parseJson(r.repeat_rule)),
   money: readMoney(parseJson(r.money)),
+  details: readDetails(parseJson(r.details)),
   place_on: r.place_on === "leave" ? "leave" : r.place_on === "arrive" ? "arrive" : null,
 });
 

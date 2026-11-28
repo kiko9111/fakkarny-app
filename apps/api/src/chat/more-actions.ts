@@ -1,4 +1,4 @@
-import { CheckinKind, currencyOf, isRamadanSeason, MAX_SPLIT_PEOPLE, parseInstapayLink, SplitInput, type AppAction } from "@fakkarni/shared";
+import { CheckinKind, currencyOf, describeRule, isRamadanSeason, MAX_SPLIT_PEOPLE, parseInstapayLink, SplitInput, type AppAction } from "@fakkarni/shared";
 import { Prisma, type PrismaClient, type User } from "../generated/prisma/client";
 import { askCheckin, inviteToIftar, postCheckin, removeMember } from "../circles/ops";
 import { cancelEntry, createEntry, payPart, respond as respondDaftar, settle as settleDaftar, withPeople as daftarPeople, type EntryWithPeople } from "../daftar/store";
@@ -19,6 +19,7 @@ import { foldName, LABEL, matchByName, type PendingPayload, type StoredCard } fr
 import { confirmTrip, runListAction } from "../lists/chat";
 import { assignHomeworkBatch } from "../homework/store";
 import { answerDoseCard } from "../care/chat";
+import { createRotation } from "../rotations/store";
 
 /**
  * The app actions added on 2026-11-23 ("Zaki can do everything in the app from the chat"):
@@ -80,6 +81,28 @@ export async function runMore(ctx: Ctx, a: AppAction): Promise<One> {
       if (plan.member) return { card: card(lang, a.kind, "pending", LABEL.daftarAsk(lang, plan.payload.otherName, a.amount, dir, true), "/money", plan.payload) };
       const entry = await createEntry(ctx.prisma, ctx.user, plan.payload, ctx.now);
       return { card: card(lang, a.kind, "done", LABEL.daftarMade(lang, entry.otherName, a.amount, dir, false), `/daftar/${entry.code}`, undefined, { kind: "daftar_entry", entryId: entry.id }) };
+    }
+    case "rotate_chore": {
+      // A chore that goes round between people: the names resolve to members of one circle where
+      // they can; it reaches them, so it waits for the user's OK.
+      const names = (a.people ?? []).filter(Boolean);
+      if (!a.repeat_rule || names.length < 2) return fail(LABEL.failed(lang));
+      const isMe = (n: string) => /^(?:me|i|انا|أنا|ana|نفسي)$/i.test(n.trim());
+      const others = names.filter((n) => !isMe(n));
+      const circle = a.circle
+        ? pickCircle(ctx, a.circle)
+        : ctx.data.circles
+            .map((c) => ({ c, hits: others.filter((n) => matchByName(c.members.filter((m) => m.userId !== ctx.user.id), n, (m) => [m.name])).length }))
+            .filter((x) => x.hits > 0)
+            .sort((x, y) => y.hits - x.hits)[0]?.c ?? null;
+      const people = names.map((n) => {
+        if (isMe(n)) return { name: ctx.user.name ?? n, user_id: ctx.user.id };
+        const m = circle ? matchByName(circle.members.filter((x) => x.userId !== ctx.user.id), n, (x) => [x.name]) : null;
+        return { name: n, user_id: m?.userId ?? null };
+      });
+      const title = a.title ?? (lang === "english" ? "Chore" : "المهمة");
+      const when = describeRule(a.repeat_rule, lang === "english" ? "en" : "ar");
+      return { card: card(lang, a.kind, "pending", LABEL.rotationAsk(lang, title, people.map((p) => p.name), when), circle ? `/circle/${circle.id}` : "/upcoming", { kind: "rotate_chore", circleId: circle?.id ?? null, title, people, rule: a.repeat_rule }) };
     }
     case "daftar_payment": {
       // Part of a debt paid back (pipeline/flex.ts reads it). A Daftar entry the other person sees
@@ -573,6 +596,13 @@ export async function runMorePending(prisma: PrismaClient, user: User, c: Stored
       const e = await createEntry(prisma, user, { circleId: p.circleId, otherName: p.otherName, otherUserId: p.otherUserId, direction: p.direction, amount: p.amount, note: p.note }, now);
       // createEntry tells a circle member in their chat.
       return done(LABEL.daftarMade(lang, p.otherName, p.amount, p.direction, Boolean(e.other)), `/daftar/${e.code}`);
+    }
+    case "rotate_chore": {
+      // Members named must still be in that circle.
+      const ids = p.people.map((x) => x.user_id).filter((x): x is string => Boolean(x) && x !== user.id);
+      if (p.circleId && ids.length && (await prisma.circleMember.count({ where: { circleId: p.circleId, userId: { in: ids } } })) !== ids.length) return fail(LABEL.notFound(lang, "person"));
+      await createRotation(prisma, user, { circleId: p.circleId, title: p.title, people: p.people, rule: p.rule }, now);
+      return done(LABEL.rotationMade(lang, p.title, p.people[0]?.name ?? "?"), "/upcoming");
     }
     case "daftar_payment": {
       const e = await prisma.daftarEntry.findFirst({ where: { id: p.entryId, OR: [{ creatorId: user.id }, { otherUserId: user.id }] }, include: daftarPeople });

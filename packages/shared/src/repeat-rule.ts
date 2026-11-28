@@ -298,7 +298,7 @@ export function parseRepeat(text: string, workdays: number[] = WEEKEND_FREE): Re
   }
 
   // Working days.
-  if (/ايام الشغل|ايام الاسبوع|ayam el sho8l|ayam el shoghl|weekdays|work ?days?|working days/.test(rest)) {
+  if (/ايام الشغل|ايام الاسبوع|ayam el sho8l|ayam el shoghl|weekdays?|work ?days?|working days/.test(rest)) {
     spec.freq = "week";
     spec.days = [...workdays];
     found = true;

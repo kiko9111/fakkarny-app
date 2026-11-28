@@ -7,6 +7,7 @@ const item = (o: Partial<Item>): Item => ({
   user_id: "",
   repeat_rule: null,
   money: null,
+  details: null,
   type: "reminder",
   title: "x",
   due_at: null,

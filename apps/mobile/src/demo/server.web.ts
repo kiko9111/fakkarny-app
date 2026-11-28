@@ -147,6 +147,7 @@ const item = (over: Partial<Item> & Pick<Item, "title">): Item => ({
   user_id: ME,
   repeat_rule: null,
   money: null,
+  details: null,
   type: "reminder",
   due_at: null,
   remind_at: null,
