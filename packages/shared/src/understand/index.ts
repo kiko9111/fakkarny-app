@@ -37,7 +37,7 @@ export interface UnderstandInput {
   openItems?: UnderstandItem[];
   app?: {
     circles?: { name: string; kind?: string; members: string[] }[];
-    sections?: { name: string; kind?: string }[];
+    sections?: { name: string; kind?: string; circle?: string | null }[];
     trackers?: { kind: string; name?: string | null }[];
   };
 }
@@ -1189,6 +1189,36 @@ const SECTION_HINTS: [string, string[]][] = [
     ["البيت", "home", "house"]],
 ];
 
+/** Words for the same family thing in every script, so a book's name can be heard in any of them. */
+const FAMILY_ALIASES = [
+  "بيت|البيت|beet|beit|bet|house|home|household",
+  "ماما|امي|mama|mom|mum|mother|mommy|mamy",
+  "بابا|ابويا|ابوي|baba|dad|father|daddy",
+  "اخواتي|اخواتى|اخوتي|ekhwaty|e5waty|ikhwati|ekhwati|siblings|brothers",
+  "تيتا|جدتي|teta|tita|grandma|granny",
+  "جدو|جدي|gedo|geddo|grandpa",
+  "عيله|العيله|family|3eila|3ela|3eela|3ayla",
+];
+const BOOK_GENERIC = /^(مصاريف|مصروف|مصروفات|دفتر|حساب|حسابات|book|expenses|expense|masaref|masareef)$/;
+/** One word of a book's name, as a pattern for has(). */
+function aliasOf(word: string): string {
+  const f = stem(word);
+  const group = FAMILY_ALIASES.find((g) => g.split("|").some((x) => stem(x) === f));
+  return group ?? f.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+/** A section whose own words (or whose circle's) are in the message: the family books first. */
+function bookFor(t: Toks, sections: { name: string; circle?: string | null }[]): string | undefined {
+  let best: { name: string; score: number } | undefined;
+  for (const s of sections) {
+    const words = [...s.name.split(/\s+/), ...(s.circle ? s.circle.split(/\s+/) : [])].filter((w) => !BOOK_GENERIC.test(stem(w)) && stem(w).length >= 2);
+    if (!words.length || (!s.circle && s.name.split(/\s+/).length < 2)) continue;
+    const hits = new Set(words.map(aliasOf).filter((a) => hasP(t, a))).size;
+    const score = hits + (s.circle ? 0.5 : 0);
+    if (hits && (!best || score > best.score)) best = { name: s.name, score };
+  }
+  return best?.name;
+}
+
 function sectionFor(t: Toks, input: UnderstandInput, kind: "expense" | "income"): string | undefined {
   const sections = (input.app?.sections ?? []).filter((s) => (s.kind ?? "expense") === kind);
   // A section named in the text.
@@ -1200,6 +1230,9 @@ function sectionFor(t: Toks, input: UnderstandInput, kind: "expense" | "income")
       if (n && (w === n || wf === n || (n.length >= 3 && (w.startsWith(n) || wf.startsWith(n))))) return s.name;
     }
   }
+  // A family book by what it is about ("مصاريف ماما" ← "dawa mama", "house expenses" → "مصاريف البيت").
+  const book = bookFor(t, sections);
+  if (book) return book;
   // A category word that points at one of their sections.
   for (const [words, names] of SECTION_HINTS) if (has(t, words)) {
     const s = sections.find((x) => names.some((n) => stem(x.name) === stem(n)));
@@ -1251,7 +1284,9 @@ function moneyIntent(t: Toks, text: string, input: UnderstandInput, script: Scri
   const income = has(t, "قبضت|قبضنا|جالي|جاتلي|اخدت المرتب|استلمت المرتب|got paid|received|earned|salary|bonus|2abadt|2abaddt|geli|gali|استلمت");
   // "جبت طلبات البيت ب ٨٥٠", "ركبت تاكسي ب ٦٠", "got a cab for 90": a price after ب / for is a purchase.
   const priced = has(t, "جبت|اشتريت|ركبت|خدت|اخدت|طلبت|gebt|rkbt|rekebt|5adt|talabt|got|took|ordered|bought|took a") && /(?:^|\s)(?:ب|بـ|b|for|be)\s*[\d٠-٩]/iu.test(text);
-  const expense = priced || has(t, "sraft|srft|dfa3t|edfa3t|حطيت بنزين|عبيت بنزين|موّنت|مونت|7atet benzeen|fawelt|صرفت|دفعت|سجل|سجلي|اشتريت|spent|paid|bought|log|sgl|sagel|sagal|saraft|dafa3t|eshtarait|masroof|مصروف");
+  // "حط ٣٠٠ في مصاريف البيت", "da5al 2000 f masareef mama", "house expenses: 600": into a book.
+  const intoBook = has(t, "حط|حطها|حطه|حطيها|حطلي|حطي|اكتبها|اكتبه|اكتبيها|سجلها|سجله|سجليها|da5al|dakhal|d5al|da5alha|zawed|zawwed|zawedha|add|put|sagelt|sagalt|sgelt|logged") || (has(t, "مصاريف|masaref|masareef|masarif|expenses") && !!bookFor(t, (input.app?.sections ?? []).filter((s) => (s.kind ?? "expense") === "expense")));
+  const expense = intoBook || priced || has(t, "sraft|srft|dfa3t|edfa3t|حطيت بنزين|عبيت بنزين|موّنت|مونت|7atet benzeen|fawelt|صرفت|دفعت|سجل|سجلي|اشتريت|spent|paid|bought|log|sgl|sagel|sagal|saraft|dafa3t|eshtarait|masroof|مصروف");
   if (!income && !expense) return false;
   // Debts and bills are not money logs.
   if (has(t, "عليه|عليها|عليا|استلف|خد مني|3aleh|3aleha|5ad meny|borrowed|owes|lazem|لازم|هدفع|have to|need to")) return false;

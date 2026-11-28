@@ -24,6 +24,7 @@ import { helplineMessage, looksDistressed, looksLikeCrisis, promisesReminder } f
 import { localToUtc } from "../apps/api/src/lib/time";
 import { helplineFor, PERSONA_PROMPT, PERSONA_VERSION } from "../apps/api/src/persona/prompt";
 import { EvalCase, scoreCase, type CaseScore } from "./score";
+import { printFamily, scoreFamily } from "./family-score";
 import { withPlace } from "../apps/api/src/pipeline/place";
 import { parsePlaceTrigger, readForwarded } from "@fakkarni/shared";
 import { forwardNote } from "../apps/api/src/forward/read";
@@ -42,7 +43,7 @@ const baseUrl = arg("--base-url") ?? "http://127.0.0.1:8080";
 const label = arg("--label") ?? "phone";
 
 function loadCases(): EvalCase[] {
-  const dir = join(here, /^(cases|holdout\d*)$/.test(set) ? set : "cases");
+  const dir = join(here, /^(cases|holdout\d*|family)$/.test(set) ? set : "cases");
   const cases: EvalCase[] = [];
   const ids = new Set<string>();
   for (const file of readdirSync(dir).filter((f) => f.endsWith(".jsonl"))) {
@@ -146,6 +147,16 @@ async function main() {
     return { c, score: scoreCase(c, output), reply: output.reply, output };
   });
 
+  if (set === "family") {
+    const rows = results.map((r) => scoreFamily(r.c, (r.output ?? { reply: [], create_items: [], update_items: [], app_actions: [] }) as never));
+    const summary = printFamily(`cloud ${PERSONA_VERSION}`, rows, new Map(results.map((r) => [r.c.id, r.c.message])));
+    console.log(`Cost: $${totalCost.toFixed(4)}`);
+    const outDir = join(here, "out");
+    mkdirSync(outDir, { recursive: true });
+    writeFileSync(join(outDir, "family-cloud.json"), JSON.stringify({ persona: PERSONA_VERSION, summary, rows, replies: results.map((r) => ({ id: r.c.id, reply: r.reply })) }, null, 2));
+    if (strict && (summary.all.pct ?? 0) < 90) process.exit(1);
+    return;
+  }
   const n = results.length;
   const extractionOk = results.filter((r) => r.score.extraction).length;
   const styleOk = results.filter((r) => r.score.style).length;
@@ -339,6 +350,14 @@ async function runClarify(cases: EvalCase[]) {
  */
 function runRules(cases: EvalCase[]) {
   console.log(`Rule engine (no model) on ${cases.length} cases from evals/${set}/.`);
+  if (set === "family") {
+    const rows = cases.map((c) => scoreFamily(c, asOutput(c, understand(inputOf(c))) as never));
+    const summary = printFamily("rules", rows, new Map(cases.map((c) => [c.id, c.message])));
+    const outDir = join(here, "out");
+    mkdirSync(outDir, { recursive: true });
+    writeFileSync(join(outDir, "family-rules.json"), JSON.stringify({ summary, rows }, null, 2));
+    return;
+  }
   const results = cases.map((c) => {
     const u = understand({
       text: c.message,
