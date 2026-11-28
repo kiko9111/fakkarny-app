@@ -200,7 +200,8 @@ const AR_SOUND: Record<string, string> = {
 function soundKey(s: string): string {
   const x = fold(s).replace(/\s+/g, "");
   let k = "";
-  if (/[؀-ۿ]/.test(x)) for (const ch of x) k += AR_SOUND[ch] ?? "";
+  // A leading ه is a real h ("هاني" ~ "Hany"); elsewhere it is mostly a vowel ending.
+  if (/[؀-ۿ]/.test(x)) for (const [n, ch] of [...x].entries()) k += n === 0 && ch === "ه" ? "h" : AR_SOUND[ch] ?? "";
   else
     k = x
       .replace(/kh|5/g, "k").replace(/sh|ch/g, "s").replace(/th/g, "t").replace(/gh/g, "g").replace(/q/g, "k").replace(/j/g, "g").replace(/c/g, "k")
@@ -242,6 +243,8 @@ function findCircle(t: Toks, input: UnderstandInput): { name: string; kind?: str
     const words = c.name.split(/\s+/).map(stem).filter((w) => w.length >= 2);
     const EN: Record<string, string[]> = { جيم: ["gym"], بيت: ["beit", "bet", "home", "house", "family"], شغل: ["work", "job", "shoghl", "sho8l", "office"], عيله: ["family", "3eila", "3ela", "3eela", "3ayla", "3eyla"], صحاب: ["sa7ab", "s7ab", "friends", "as7ab"], كليه: ["kolleya", "kolya", "kollya", "college", "uni"], شله: ["gang", "shella", "shellet", "shellit", "shela"], اخواتي: ["ekhwaty", "e5waty", "ikhwati", "ekhwati", "siblings", "brothers"], جامعه: ["uni", "university", "college", "gam3a"], نادي: ["club", "nady", "nadi"] };
     const en = words.flatMap((w) => EN[w] ?? [w]);
+    let hits = 0;
+    let firstHit = -1;
     for (let i = 0; i < t.orig.length; i++) {
       const raw = t.orig[i]!.replace(/^(lel|lil|le|l)(?=\p{L}{2,})/u, "");
       const w0 = stem(raw);
@@ -250,10 +253,13 @@ function findCircle(t: Toks, input: UnderstandInput): { name: string; kind?: str
       const alt = { home: "بيت", family: "بيت", house: "بيت", beit: "بيت", bet: "بيت" }[w] ?? w;
       const hit = words.some((cw) => cw === w || cw === wf || cw === stem(alt)) || en.some((cw) => cw === w);
       if (hit) {
-        const score = words.length === 1 ? 2 : 1;
-        if (!best || score > best.score) best = { name: c.name, kind: c.kind, i, score };
+        hits++;
+        firstHit = firstHit < 0 ? i : firstHit;
       }
     }
+    // More of the circle's words named wins ("العيلة الكبيرة" over "عيلة منصور"); a one-word name is sure.
+    const score = hits === 0 ? 0 : words.length === 1 ? 2 : hits === words.length ? 1.5 : 1;
+    if (score && (!best || score > best.score)) best = { name: c.name, kind: c.kind, i: firstHit, score };
   }
   return best;
 }
@@ -878,6 +884,7 @@ function daftarIntent(t: Toks, text: string, input: UnderstandInput, script: Scr
 
   // New debt. A question about money ("how much does Rania owe me?") or a gift is not one.
   if (question) return false;
+  if (has(t, "هديه|هدية|gift|hedeya|hedia") && !has(t, "فلوس هديه|فلوس هدية|felous hedeya|for a gift|for the gift")) return false;
   if (has(t, "مش عايزاها ترجعهم|مش عايزه ترجعهم|مش عايزها ترجع|مش عايزه يرجعهم|مش عايز يرجعهم|مش لازم ترجعهم|مش لازم يرجعهم|don't want it back|dont want it back|mesh 3ayzaha|mesh 3ayez yrag3")) return false;
   const d = parseDebt(t, text, script);
   if (!d) return false;
@@ -1067,6 +1074,8 @@ function taskIntent(t: Toks, text: string, input: UnderstandInput, script: Scrip
   const now = { local: input.nowLocal };
   // "remind me to ask Rania…", "fakarny akalem khaled": a reminder for the user, not a job for Rania.
   if (has(t, SELF_REMIND)) return false;
+  // "maybe I'll ask Hany…", "بفكر أخلي هاني…": thinking aloud, not asking yet.
+  if (has(t, "maybe|thinking of|thinking about|might|i might|بفكر|بفكّر|يمكن|bafakar|bafakkar|yemken")) return false;
   // Nudge / cancel an assigned task: "فكر منى باللبن", "الغي طلب اللبن من منى".
   const who = findMember(t, input);
   if (who && has(t, "فكر|فكري|نبه|nudge|remind|fakar|fakkar") && !has(t, REMIND.replace(/\|remind\|/, "|").replace(/\|reminder$/, ""))) {
@@ -1320,6 +1329,7 @@ const FAMILY_ALIASES = [
   "تيتا|جدتي|teta|tita|grandma|granny",
   "جدو|جدي|gedo|geddo|grandpa",
   "عيله|العيله|family|3eila|3ela|3eela|3ayla",
+  "شقه|الشقه|sha2a|sha2en|apartment|flat",
 ];
 const BOOK_GENERIC = /^(مصاريف|مصروف|مصروفات|دفتر|حساب|حسابات|book|expenses|expense|masaref|masareef)$/;
 /** One word of a book's name, as a pattern for has(). */
@@ -1407,7 +1417,8 @@ function moneyIntent(t: Toks, text: string, input: UnderstandInput, script: Scri
   // "جبت طلبات البيت ب ٨٥٠", "ركبت تاكسي ب ٦٠", "got a cab for 90": a price after ب / for is a purchase.
   const priced = has(t, "جبت|اشتريت|ركبت|خدت|اخدت|طلبت|gebt|rkbt|rekebt|5adt|talabt|got|took|ordered|bought|took a") && /(?:^|\s)(?:ب|بـ|b|for|be)\s*[\d٠-٩]/iu.test(text);
   // "حط ٣٠٠ في مصاريف البيت", "da5al 2000 f masareef mama", "house expenses: 600": into a book.
-  const intoBook = has(t, "حط|حطها|حطه|حطيها|حطلي|حطي|اكتبها|اكتبه|اكتبيها|سجلها|سجله|سجليها|da5al|dakhal|d5al|da5alha|zawed|zawwed|zawedha|add|put|sagelt|sagalt|sgelt|logged") || (has(t, "مصاريف|masaref|masareef|masarif|expenses") && !!bookFor(t, (input.app?.sections ?? []).filter((s) => (s.kind ?? "expense") === "expense")));
+  const bookFirst = (input.app?.sections ?? []).some((s) => (s.kind ?? "expense") === "expense" && s.name.includes(" ") && fold(text).trim().startsWith(fold(s.name)));
+  const intoBook = bookFirst || has(t, "حط|حطها|حطه|حطيها|حطلي|حطي|اكتبها|اكتبه|اكتبيها|سجلها|سجله|سجليها|da5al|dakhal|d5al|da5alha|zawed|zawwed|zawedha|add|put|sagelt|sagalt|sgelt|logged") || (has(t, "مصاريف|masaref|masareef|masarif|expenses") && !!bookFor(t, (input.app?.sections ?? []).filter((s) => (s.kind ?? "expense") === "expense")));
   const expense = intoBook || priced || has(t, "sraft|srft|dfa3t|edfa3t|حطيت بنزين|عبيت بنزين|موّنت|مونت|7atet benzeen|fawelt|صرفت|دفعت|سجل|سجلي|اشتريت|spent|paid|bought|log|sgl|sagel|sagal|saraft|dafa3t|eshtarait|masroof|مصروف");
   if (!income && !expense) return false;
   // Debts and bills are not money logs.

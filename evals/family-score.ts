@@ -26,6 +26,14 @@ export interface GotAct {
 
 const lc = (s: string) => s.toLowerCase().replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي");
 const anyIn = (hay: string, needles: string[]) => needles.some((n) => lc(hay).includes(lc(n)));
+// The same name across scripts ("سلوى" ~ "Salwa"): consonants only, as the engine compares names.
+const AR: Record<string, string> = { ب: "b", ت: "t", ث: "t", ج: "g", ح: "h", خ: "k", د: "d", ذ: "z", ر: "r", ز: "z", س: "s", ش: "s", ص: "s", ض: "d", ط: "t", ظ: "z", غ: "g", ف: "f", ق: "k", ك: "k", ل: "l", م: "m", ن: "n" };
+const sk = (s: string) => {
+  const x = lc(s).replace(/\s+/g, "");
+  const k = /[\u0600-\u06ff]/.test(x) ? [...x].map((ch, i) => (i === 0 && ch === "ه" ? "h" : AR[ch] ?? "")).join("") : x.replace(/kh|5/g, "k").replace(/sh/g, "s").replace(/7/g, "h").replace(/q/g, "k").replace(/j/g, "g").replace(/[^a-z]/g, "").replace(/(?!^)h/g, "").replace(/[aeiouyw]/g, "");
+  return k.replace(/(.)\1+/g, "$1");
+};
+const sameName = (a: string, b: string) => anyIn(a, [b]) || anyIn(b, [a]) || (sk(a).length >= 2 && sk(a) === sk(b));
 
 /** What an output did, as the set's acts (a Daftar card and a debt item for the same debt count once). */
 export function gotActs(c: EvalCase, out: Out): GotAct[] {
@@ -96,7 +104,7 @@ function timeOk(exp: ExpectedAct, t: string | null | undefined): boolean {
 function personOk(exp: ExpectedAct, g: GotAct): boolean {
   if (exp.act === "split") {
     const circleOk = exp.person_any ? anyIn(g.person ?? "", exp.person_any) : false;
-    const peopleOk = exp.people_all ? exp.people_all.every((n) => (g.people ?? []).some((p) => anyIn(p, [n]) || anyIn(n, [p]))) : false;
+    const peopleOk = exp.people_all ? exp.people_all.every((n) => (g.people ?? []).some((p) => sameName(p, n))) : false;
     return circleOk || peopleOk;
   }
   return anyIn(`${g.person ?? ""}`, exp.person_any ?? []);
