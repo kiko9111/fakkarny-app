@@ -1,3 +1,4 @@
+import { runningTotal, type PersonFacts } from "../pipeline/people";
 import { addDays, type AppAction, type Understood } from "@fakkarni/shared";
 import { PERSONA_PROMPT } from "./prompt";
 import type { ReplyLang } from "../pipeline/rules";
@@ -157,7 +158,15 @@ export { cleanPhoneReply } from "@fakkarni/shared";
  * A plain reply in code, from what the engine did: used when the phone model fails or its reply
  * promises something the turn didn't do. Short and warm, never a list.
  */
-export function templateReply(u: Understood, nowLocal: string, lang: ReplyLang, titles: Record<string, string> = {}): string[] {
+/** "So Khaled owes you 2,000 in all" / "كده خالد عليه ٢٠٠٠ في المجموع". */
+export function totalWords(person: string, net: number, ar: boolean): string {
+  const n = Math.abs(net).toLocaleString("en-US", { maximumFractionDigits: 2 });
+  if (net === 0) return ar ? `كده إنت و${person} خالصين` : `so you and ${person} are even`;
+  if (net > 0) return ar ? `كده ${person} عليه ${n} في المجموع` : `so ${person} owes you ${n} in all`;
+  return ar ? `كده عليك ${n} لـ${person} في المجموع` : `so you owe ${person} ${n} in all`;
+}
+
+export function templateReply(u: Understood, nowLocal: string, lang: ReplyLang, titles: Record<string, string> = {}, people: PersonFacts[] = []): string[] {
   const ar = lang !== "english";
   if (u.ask) {
     const about = u.askAbout ? (ar ? ` «${u.askAbout}»` : ` «${u.askAbout}»`) : "";
@@ -172,7 +181,12 @@ export function templateReply(u: Understood, nowLocal: string, lang: ReplyLang, 
   }
   const parts: string[] = [];
   for (const i of u.create_items) {
-    if (i.type === "debt" && i.debt) parts.push(ar ? `سجلت في الدفتر: ${i.debt.direction === "i_owe" ? `عليك ${i.debt.amount} لـ${i.debt.person}` : `${i.debt.person} عليه ${i.debt.amount}`}` : `Daftar: ${i.debt.direction === "i_owe" ? `you owe ${i.debt.person} ${i.debt.amount}` : `${i.debt.person} owes you ${i.debt.amount}`}`);
+    if (i.type === "debt" && i.debt) {
+      parts.push(ar ? `سجلت في الدفتر: ${i.debt.direction === "i_owe" ? `عليك ${i.debt.amount} لـ${i.debt.person}` : `${i.debt.person} عليه ${i.debt.amount}`}` : `Daftar: ${i.debt.direction === "i_owe" ? `you owe ${i.debt.person} ${i.debt.amount}` : `${i.debt.person} owes you ${i.debt.amount}`}`);
+      // What Zaki already knew: the running total with this person.
+      const total = runningTotal(people, i.debt.person, i.debt.amount, i.debt.direction);
+      if (total !== null) parts.push(totalWords(i.debt.person, total, ar));
+    }
     else if (i.type === "list_item") parts.push(ar ? `«${i.title}» في قايمة الطلبات` : `«${i.title}» is on the list`);
     else if (i.place) parts.push(ar ? `هفكرك «${i.title}» ${i.place_on === "leave" ? "لما تخرج من" : "لما توصل"} ${i.place}` : `I'll remind you «${i.title}» when you ${i.place_on === "leave" ? "leave" : "get to"} ${i.place}`);
     else if (i.due_at_local && i.type === "reminder") parts.push(ar ? `هفكرك «${i.title}» ${whenWords(i.due_at_local, nowLocal, lang)}${i.repeat_every_minutes ? ` و${repeatWords(i.repeat_every_minutes, lang)}` : ""}` : `I'll remind you «${i.title}» ${whenWords(i.due_at_local, nowLocal, lang)}${i.repeat_every_minutes ? `, ${repeatWords(i.repeat_every_minutes, lang)}` : ""}`);

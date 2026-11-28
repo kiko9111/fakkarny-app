@@ -25,6 +25,7 @@ import { localToUtc } from "../apps/api/src/lib/time";
 import { helplineFor, PERSONA_PROMPT, PERSONA_VERSION } from "../apps/api/src/persona/prompt";
 import { EvalCase, scoreCase, type CaseScore } from "./score";
 import { printFamily, scoreFamily } from "./family-score";
+import { buildPeople } from "../apps/api/src/pipeline/people";
 import { withPlace } from "../apps/api/src/pipeline/place";
 import { parsePlaceTrigger, readForwarded } from "@fakkarni/shared";
 import { forwardNote } from "../apps/api/src/forward/read";
@@ -89,7 +90,10 @@ function contextObjectFor(c: EvalCase): ConversationContext {
       }) as unknown as Item,
   );
   const recent = turnsOf(c).map((t) => ({ ...t, createdAt: now, updatedAt: now })) as unknown as Message[];
-  return { user, now, memories: [], openItems, summary: null, recent, app: appFor(c, now) };
+  const app = appFor(c, now);
+  // PEOPLE, as the API builds it from what is stored (here: the case's open debts and circles).
+  const people = buildPeople({ userId: user.id, tz: c.tz, now, openItems, closedDebts: [], app, memories: [], recentText: turnsOf(c).slice(-6).map((t) => t.text).join("\n") });
+  return { user, now, memories: [], openItems, summary: null, recent, app, people };
 }
 
 /** The case's circles, sections and trackers in the shape the API loads them (names only matter). */
