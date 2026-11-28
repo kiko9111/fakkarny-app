@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { router, type Href } from "expo-router";
 import { t } from "@/i18n";
-import { peekCare, peekCircles, peekLists } from "@/lib/api";
+import { peekCare, peekCircles, peekLists, peekMe } from "@/lib/api";
 import { photosAvailable } from "@/lib/photos";
 import type { Feature } from "@/lib/unlock";
 import { unlock } from "@/lib/unlock-store";
@@ -36,7 +36,7 @@ function go(route: string, place: Feature | null) {
  */
 export function PlusMenu({ visible, onClose, onRemind }: { visible: boolean; onClose: () => void; onRemind: () => void }) {
   // Read from the saved copies whenever the sheet opens, so a circle made a minute ago is there.
-  const rows = useMemo<PlusRow[]>(() => plusActions({ photos: photosAvailable, lists: peekLists() !== null, listIds: peekLists()?.map((l) => l.id), care: peekCare() !== null, circles: peekCircles() ?? [] }), [visible]);
+  const rows = useMemo<PlusRow[]>(() => plusActions({ photos: photosAvailable, lists: peekLists() !== null, listIds: peekLists()?.map((l) => l.id), care: peekCare() !== null, circles: peekCircles() ?? [], hidden: peekMe()?.hidden_features }), [visible]);
   // The second step, when more than one circle fits. Its rows stay while the sheet fades out.
   const [pick, setPick] = useState<Pick | null>(null);
   const [picking, setPicking] = useState(false);

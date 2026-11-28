@@ -1,3 +1,4 @@
+import { currentHiddenFeatures } from "./analytics/funnel";
 import { hasPro } from "./billing/plan";
 import { knownTopics } from "@fakkarni/shared";
 import { cityById } from "@fakkarni/shared";
@@ -97,6 +98,7 @@ export function toWireUser(u: User): WireUser {
     brief_topics: knownTopics(u.briefTopics ?? []),
     brief_time: u.briefTime,
     city: cityById(u.city)?.id ?? null,
+    hidden_features: currentHiddenFeatures(),
     created_at: iso(u.createdAt),
     last_active_at: isoOrNull(u.lastActiveAt),
   };

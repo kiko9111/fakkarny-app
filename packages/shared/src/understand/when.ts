@@ -219,6 +219,12 @@ export function parseWhen(f: string, now: Now): WhenResult {
     out.date = dayOfMonth(today, 1, true);
     take(m);
   }
+  // "قبل آخر الشهر", "akher el shahr", "end of the month": this month's last day.
+  if (!out.date && (m = re(`${B}((?:قبل\\s+|abl\\s+|by\\s+(?:the\\s+)?|before\\s+(?:the\\s+)?)?(?:اخر الشهر|اخر شهر|akher el shahr|a5er el shahr|akher shahr|end of (?:the )?month|month end))${E}`, "iu").exec(f))) {
+    const [y, mo] = today.split("-").map(Number);
+    out.date = `${today.slice(0, 7)}-${String(new Date(Date.UTC(y!, mo!, 0)).getUTCDate()).padStart(2, "0")}`;
+    take(m);
+  }
   if (!out.date) {
     const dom =
       re(`${B}(?:(?:قبل|abl|before)\\s+)?(?:يوم|yom|on the|the|on)\\s+(\\d{1,2})(?:st|nd|rd|th)?${E}(?!\\s*(?:الساعه|ساعه|sa3a|hours?|days?|ايام|يوم|دقيق|min))`, "iu").exec(f) ??

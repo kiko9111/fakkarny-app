@@ -7,6 +7,7 @@ import { helplineFor } from "../persona/prompt";
 import { describeLocal } from "./local";
 import { detectScriptInContext, type Script } from "./rules";
 import { loadAppData, loadAppNumbers, loadPeopleNumbers, type AppData } from "../chat/actions";
+import { buildPeople, describePeople, type PersonFacts } from "./people";
 
 export const RECENT_MESSAGES = 15;
 export const MAX_MEMORIES = 20;
@@ -24,6 +25,8 @@ export interface ConversationContext {
   recent: Message[];
   /** Circles, money sections and trackers, so the model can name them in app_actions. */
   app?: AppData;
+  /** What Zaki knows about each person (pipeline/people.ts), used without being asked. */
+  people?: PersonFacts[];
 }
 
 /**
@@ -41,7 +44,7 @@ export async function loadContext(prisma: PrismaClient, user: User, now: Date): 
   // Tasks, Daftar and splits need nothing from the other lookups: they start with them.
   const people = loadPeopleNumbers(prisma, user, now);
   people.catch(() => {});
-  const [recentDesc, memories, byDue, touched, summary, app] = await Promise.all([
+  const [recentDesc, memories, byDue, touched, summary, app, closedDebts] = await Promise.all([
     prisma.message.findMany({ where: { userId: user.id }, orderBy: { createdAt: "desc" }, take: RECENT_MESSAGES }),
     prisma.memory.findMany({ where: { userId: user.id }, orderBy: { createdAt: "desc" }, take: 500 }),
     prisma.item.findMany({
@@ -54,12 +57,19 @@ export async function loadContext(prisma: PrismaClient, user: User, now: Date): 
     prisma.item.findMany({ where: { userId: user.id, status: "open" }, orderBy: { updatedAt: "desc" }, take: RECENT_OPEN_ITEMS }),
     prisma.summary.findFirst({ where: { userId: user.id }, orderBy: { periodEnd: "desc" } }),
     loadAppData(prisma, user.id),
+    // Debts paid back lately: how each person usually pays (PEOPLE).
+    prisma.item
+      .findMany({ where: { userId: user.id, type: "debt", status: "done", doneAt: { gte: new Date(now.getTime() - 180 * 86_400_000) } }, select: { debtPerson: true, createdAt: true, doneAt: true }, orderBy: { doneAt: "desc" }, take: 100 })
+      .catch(() => []),
   ]);
   // The numbers ("how much did I spend on food?") need the names first; a failure only loses them.
   app.numbers = await loadAppNumbers(prisma, user, app, now, people).catch(() => undefined);
   const recent = recentDesc.reverse();
   const seen = new Set(byDue.map((i) => i.id));
   const openItems = [...byDue, ...touched.filter((i) => !seen.has(i.id))];
+  const recentText = recent.slice(-6).map((m) => m.text).join("\n");
+  // PEOPLE: totals from the open items Zaki sees, Daftar entries, tasks and memories.
+  const known = buildPeople({ userId: user.id, tz: user.timezone, now, openItems, closedDebts, app, memories, recentText });
   return {
     user,
     now,
@@ -68,6 +78,7 @@ export async function loadContext(prisma: PrismaClient, user: User, now: Date): 
     summary,
     recent,
     app,
+    people: known,
   };
 }
 
@@ -262,6 +273,8 @@ export function renderContext(ctx: ConversationContext): string {
   lines.push("");
   lines.push("MEMORIES (what you know about their life):");
   lines.push(ctx.memories.length ? ctx.memories.map((m) => `- [${m.kind}] ${m.subject}: ${m.content}`).join("\n") : "- (nothing yet)");
+  lines.push("");
+  lines.push(...describePeople(ctx.people ?? []));
   lines.push("");
   lines.push("OPEN ITEMS (use these ids in update_items):");
   lines.push(ctx.openItems.length ? ctx.openItems.map((i) => describeItem(i, tz)).join("\n") : "- (none)");

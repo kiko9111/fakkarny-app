@@ -25,7 +25,7 @@ export function understandInput(ctx: ConversationContext, text: string): Underst
   const app = ctx.app
     ? {
         circles: ctx.app.circles.map((c) => ({ name: c.name, kind: c.kind, members: c.members.filter((m) => m.userId !== ctx.user.id && m.name).map((m) => m.name!) })),
-        sections: ctx.app.sections.map((s) => ({ name: s.name, kind: s.kind })),
+        sections: ctx.app.sections.map((s) => ({ name: s.name, kind: s.kind, circle: s.circle?.name ?? null })),
         trackers: ctx.app.trackers.map((t) => ({ kind: t.kind, name: t.name })),
       }
     : undefined;

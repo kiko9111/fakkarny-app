@@ -1,3 +1,4 @@
+import { refreshFeatureGate } from "../analytics/funnel";
 import type { FastifyPluginAsync, preHandlerAsyncHookHandler } from "fastify";
 import { briefTopicLimit, DEFAULT_BRIEF_TIME, INSTALL_ID_HEADER, knownTopics, parseInstapayLink, PatchMeRequest, type ExportResponse, type MeResponse } from "@fakkarni/shared";
 import { z } from "zod";
@@ -15,6 +16,8 @@ export interface MeRoutesOptions {
   authenticate: preHandlerAsyncHookHandler;
   /** Free users follow FREE_BRIEF_TOPICS news topics only while subscriptions are on. */
   requireSubscription?: boolean;
+  /** Refresh the hidden-features list in the background now and then. */
+  featureGate?: boolean;
   /** Deletes the Supabase auth user too (needs the service role key); optional. */
   deleteAuthUser?: (sub: string) => Promise<void>;
 }
@@ -27,6 +30,7 @@ export const meRoutes: FastifyPluginAsync<MeRoutesOptions> = async (app, opts) =
   app.addHook("preHandler", opts.authenticate);
 
   app.get("/me", async (req) => {
+    if (opts.featureGate) refreshFeatureGate(prisma);
     const user = toWireUser(req.user);
     // A relative's Family plan also gives Pro.
     if (!user.pro) user.pro = await coveredByFamilyPlan(prisma, req.user.id, new Date());

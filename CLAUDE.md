@@ -1533,6 +1533,35 @@ Rules:
     missed shows first in Today's "Needs you" with Taken; the chat "+" offers "Medicine times" for
     family circles. Entry points show only once GET /care answered (old servers: nothing new).
 
+- Core loop, deeper not bigger (2026-11-28, kareem: "money and tasks between family members that
+  nobody has to chase"; no new features; report progress only in numbers).
+  - Eval set: evals/family/family.jsonl (200 synthetic Egyptian family messages: Arabic, Franco,
+    English, messy; built by make.py) and evals/family-holdout (81, a different household, written
+    before any run). Scored per field (action incl. debt direction, amount, person/book/circle,
+    time) by evals/family-score.ts: `npx tsx run.ts --brain rules --set family|family-holdout` in
+    evals, `--brain cloud` with a key. Rule engine 2026-11-28: 131/200 → 196/200 after the error
+    analysis; holdout 72/81 unseen → 80/81. evals/family.test.ts fails CI under 95%. The cloud model
+    is not scored yet (no key). Real family messages are still wanted: add them as `source: "real"`.
+  - PEOPLE (pipeline/people.ts, pure): per person the money both ways (Daftar + debt notes), debts
+    paid back in 180 days and how fast, open asks both ways, circles and memories; the 12 most
+    relevant (named in the chat first) go into the context and the persona uses them unasked. Code
+    replies add the running total after a new debt (`runningTotal`).
+  - Follow-ups for people without the app (proactive/chase.ts pure, tick `sendChase`): Zaki never
+    messages them; it tells the user, with a card that opens WhatsApp with the text ready (an
+    https route: ActionCards opens it with Linking). Fixed steps per open Daftar entry or task link
+    (STEPS), each once (client_id `chase:<subject>`), a missed step skipped, 10:00-21:00 local in
+    waking hours, never in Friday prayer or within 30 min of the user's message, one a day, inside
+    DAILY_ZAKI_BUDGET. Needs PUBLIC_URL for the link text (server.ts passes it to the tick).
+  - Funnel and feature touch (apps/api/src/analytics/funnel.ts, shown on /admin): sign-up, first
+    action, invite, accepted, week-2 return per sign-up week, worked out from stored rows; people
+    per feature in 7 days; follow-ups answered within 3 days.
+  - Hiding (packages/shared/src/features.ts): a feature fewer than 5% of weekly active people touch
+    loses its entry points (circle tiles, chat "+" rows) for people with nothing in it, only from
+    MIN_WEEKLY_USERS_TO_HIDE (200) active people and after its first 4 weeks (FEATURE_SINCE: add a
+    new feature there). Routes and chat still work; the core loop never hides. GET /me carries
+    `hidden_features` (refreshed hourly in the background per process; FEATURE_HIDING=0 turns it
+    off). New entry points for a hideable feature check `showsFeature`.
+
 ## Milestones (PRD §8)
 - [x] M1 Skeleton: monorepo, Expo placeholder screens, Fastify /health, Prisma schema, shared zod types, vitest
 - [x] M2 Capture and local storage: chat UI, SQLite, outbox sync, POST/GET /messages
