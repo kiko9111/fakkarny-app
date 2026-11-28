@@ -27,6 +27,7 @@ const app = buildApp(
     push,
     model,
     userCacheMs: env.USER_CACHE_MS,
+    featureGate: true,
     liveReplies: model ? () => model.streams === true : undefined,
     sessionEnabled: env.SESSION_ENABLED === "1" && Boolean(model),
     pipelineFactory: model ? (log) => createConversationPipeline({ model, log }) : undefined,
@@ -116,6 +117,7 @@ starting = (async () => {
       receipts: createExpoReceiptChecker(fetch, env.EXPO_ACCESS_TOKEN),
       log: app.log,
       requireSubscription: env.REQUIRE_SUBSCRIPTION === "1",
+      publicUrl: env.PUBLIC_URL,
       news: env.NEWS_BRIEF === "1" ? { gnewsKey: env.GNEWS_API_KEY } : undefined,
     });
   }

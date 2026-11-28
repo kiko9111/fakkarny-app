@@ -249,6 +249,7 @@ function seed(): State {
       always_direct: false,
       instapay_link: null,
       city: null,
+      hidden_features: [],
       gender: null,
       brief_topics: ["football", "ai"],
       brief_time: "08:00",

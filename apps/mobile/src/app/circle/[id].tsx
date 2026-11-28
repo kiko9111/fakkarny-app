@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { router, Stack, useLocalSearchParams, type Href } from "expo-router";
-import { guessDose as guessDoseMark, checkinOrder, type CareMed, type CheckinKind, type CircleDetail, type CircleFeedResponse, type HouseList, type MoneySection, type PocketAccount, type SharedTracker, type Split } from "@fakkarni/shared";
+import { guessDose as guessDoseMark, checkinOrder, showsFeature, type CareMed, type CheckinKind, type CircleDetail, type CircleFeedResponse, type HouseList, type MoneySection, type PocketAccount, type SharedTracker, type Split } from "@fakkarni/shared";
 import { careSummary } from "@/care/logic";
 import { doseClock } from "@/care/clock";
 import { fill, guessCheckin } from "@/circles/logic";
@@ -9,7 +9,7 @@ import { memberRows, type MemberRow, type MemberThing } from "@/circles/people";
 import { listSummary, moneyTile, moreCheckins, pocketOwed, showsHomework, taskCounts } from "@/circles/summary";
 import { ago, CircleWaiting, memberName, useCircle, useInvite } from "@/circles/useCircle";
 import { dateLocale, t } from "@/i18n";
-import { checkIn, markDose, respondTask, savedMed, getCircleFeed, getCircleTrackers, getMoney, getPocketMoney, listCare, listLists, listSplits, peekCircleFeed, peekCare, peekCircleTrackers, peekLists, peekMoney, peekPocketMoney, peekSplits, saveCircle } from "@/lib/api";
+import { checkIn, markDose, respondTask, savedMed, getCircleFeed, getCircleTrackers, getMoney, getPocketMoney, listCare, listLists, listSplits, peekCircleFeed, peekCare, peekCircleTrackers, peekLists, peekMe, peekMoney, peekPocketMoney, peekSplits, saveCircle } from "@/lib/api";
 import { useLive } from "@/lib/live";
 import { pullItems } from "@/sync/items";
 import { dayOf } from "@/today/glance";
@@ -123,6 +123,8 @@ export default function CircleScreen() {
   const list = listSummary(lists, id);
   const money = moneyTile(sections, splits, id);
   const meds = careSummary(care, id);
+  // Features almost nobody uses are tucked away, unless this circle already has something in them.
+  const hidden = peekMe()?.hidden_features;
   const people = memberRows({ members: circle.members, tasks: feed.tasks, care, circleId: id }, { askedYou: t.lay.circle.askedYou, youAsked: t.lay.circle.youAsked, notMarked: t.lay.circle.medNotMarked, nextDose: t.lay.circle.medNext, clock: doseClock });
 
   /** Where a member's row goes: the screen of the thing beside them, else Circle info. */
@@ -166,9 +168,9 @@ export default function CircleScreen() {
 
   const doors = [
     <MiniTile key="tasks" icon="checkmark-circle-outline" kind="people" title={t.lay.circle.tasks} line={counts.waiting ? fill(t.lay.circle.waiting, { n: counts.waiting }) : counts.open ? String(counts.open) : undefined} onPress={open("/circle/tasks")} />,
-    showsHomework(family, feed.tasks) ? <MiniTile key="homework" icon="school-outline" title={t.lay.circle.homework} line={owed ? fill(t.ui.pounds, { n: amount(owed) }) : counts.homework ? String(counts.homework) : undefined} onPress={open("/circle/homework")} /> : null,
-    lists ? <MiniTile key="lists" icon="cart-outline" title={t.lay.circle.lists} line={list.open ? fill(t.lay.today.listsOpen, { n: list.open }) : undefined} onPress={() => router.push({ pathname: "/list", params: { circle: id } })} /> : null,
-    care && (meds.count > 0 || family) ? (
+    showsHomework(family, feed.tasks) && showsFeature(hidden, "homework", counts.homework > 0 || !!owed) ? <MiniTile key="homework" icon="school-outline" title={t.lay.circle.homework} line={owed ? fill(t.ui.pounds, { n: amount(owed) }) : counts.homework ? String(counts.homework) : undefined} onPress={open("/circle/homework")} /> : null,
+    lists && showsFeature(hidden, "lists", list.open > 0 || !!list.top) ? <MiniTile key="lists" icon="cart-outline" title={t.lay.circle.lists} line={list.open ? fill(t.lay.today.listsOpen, { n: list.open }) : undefined} onPress={() => router.push({ pathname: "/list", params: { circle: id } })} /> : null,
+    care && (meds.count > 0 || family) && showsFeature(hidden, "care", meds.count > 0) ? (
       <MiniTile
         key="care"
         icon="medkit-outline"
@@ -188,7 +190,7 @@ export default function CircleScreen() {
       danger={money.says === "pay"}
       onPress={open("/circle/money")}
     />,
-    <MiniTile key="trackers" icon="stats-chart-outline" kind="people" title={t.lay.circle.trackers} line={trackers.length ? String(trackers.length) : undefined} onPress={open("/circle/trackers")} />,
+    showsFeature(hidden, "trackers", trackers.length > 0) ? <MiniTile key="trackers" icon="stats-chart-outline" kind="people" title={t.lay.circle.trackers} line={trackers.length ? String(trackers.length) : undefined} onPress={open("/circle/trackers")} /> : null,
   ].filter((d): d is NonNullable<typeof d> => d !== null);
   const doorLines: (typeof doors)[] = [];
   for (let i = 0; i < doors.length; i += PER_LINE) doorLines.push(doors.slice(i, i + PER_LINE));

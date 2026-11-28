@@ -6,7 +6,7 @@ import type { FriendModel } from "../ai/model";
 import { localToUtc } from "../lib/time";
 import { hasTestDb, resetDb, testPrisma } from "../../test/db";
 import type { PushMessage, PushSender } from "./push";
-import { runTick, TICK_BATCH, TICK_BUDGET_MS, zakiSentToday } from "./tick";
+import { runTick, sendChase, TICK_BATCH, TICK_BUDGET_MS, zakiSentToday } from "./tick";
 
 const usage = { input_tokens: 50, output_tokens: 15, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
 const at = (local: string) => localToUtc(local, "Africa/Cairo");
@@ -36,6 +36,27 @@ describe.skipIf(!hasTestDb)("proactive tick", () => {
       data: { authId: `install:${randomUUID()}`, timezone: "Africa/Cairo", lastActiveAt: at("2026-11-18T20:00"), ...over },
     });
   }
+
+  it("follows up an unanswered Daftar link once, with the WhatsApp text ready, and stops once it is answered", async () => {
+    const user = await makeUser();
+    const entry = await prisma.daftarEntry.create({ data: { code: "chase1", creatorId: user.id, otherName: "خالد", direction: "owed_to_me", amount: 500, createdAt: at("2026-11-23T09:00") } });
+    const deps = { prisma, model, push, publicUrl: "https://zaki.example" };
+    expect(await sendChase(deps, user, at("2026-11-24T14:00"))).toBe(true);
+    const msg = await prisma.message.findFirstOrThrow({ where: { userId: user.id, clientId: { startsWith: "chase:" } } });
+    expect(msg).toMatchObject({ kind: "followup", clientId: `chase:daftar:${entry.id}:p1` });
+    expect(msg.text).toContain("خالد");
+    const card = (msg.actionsJson as { route: string; status: string }[])[0]!;
+    expect(card.status).toBe("done");
+    expect(card.route.startsWith("https://wa.me/?text=")).toBe(true);
+    expect(decodeURIComponent(card.route)).toContain("https://zaki.example/d/chase1");
+    // Not again the same day, nor the same step later.
+    expect(await sendChase(deps, user, at("2026-11-24T18:00"))).toBe(false);
+    expect(await sendChase(deps, user, at("2026-11-25T14:00"))).toBe(false);
+    // Answered: nothing more.
+    await prisma.daftarEntry.update({ where: { id: entry.id }, data: { status: "disputed" } });
+    expect(await sendChase(deps, user, at("2026-11-27T16:00"))).toBe(false);
+    expect(await prisma.message.count({ where: { userId: user.id } })).toBe(1);
+  });
 
   it("sends the good-morning message at wake time, stored in chat and pushed", async () => {
     const user = await makeUser();
