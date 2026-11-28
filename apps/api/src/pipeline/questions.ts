@@ -85,6 +85,7 @@ export interface AnswerInput {
     | "dueAt"
     | "remindAt"
     | "repeatEveryMinutes"
+    | "repeatRule"
     | "debtPerson"
     | "debtAmount"
     | "debtDirection"
@@ -124,10 +125,10 @@ export function answerQuestion(
           x.at !== null && x.at.getTime() >= start && x.at.getTime() < end,
       );
     const once = timed
-      .filter((x) => !x.i.repeatEveryMinutes)
+      .filter((x) => !x.i.repeatEveryMinutes && !x.i.repeatRule)
       .sort((a, b) => a.at.getTime() - b.at.getTime());
     const repeating = new Set(
-      timed.filter((x) => x.i.repeatEveryMinutes).map((x) => x.i.title),
+      timed.filter((x) => x.i.repeatEveryMinutes || x.i.repeatRule).map((x) => x.i.title),
     );
     const untimed = input.items.filter(
       (i) => i.type !== "debt" && i.type !== "note" && !i.dueAt && !i.remindAt,
@@ -258,11 +259,11 @@ export function answerQuestion(
     rows.push(
       en
         ? owedToUser
-          ? `• ${who} owes you ${num(Number(e.amount))}`
-          : `• You owe ${who} ${num(Number(e.amount))}`
+          ? `• ${who} owes you ${num(Number(e.amount) - Number(e.paid ?? 0))}`
+          : `• You owe ${who} ${num(Number(e.amount) - Number(e.paid ?? 0))}`
         : owedToUser
-          ? `• ${who} عليه ${num(Number(e.amount))}`
-          : `• عليك ${num(Number(e.amount))} لـ${who}`,
+          ? `• ${who} عليه ${num(Number(e.amount) - Number(e.paid ?? 0))}`
+          : `• عليك ${num(Number(e.amount) - Number(e.paid ?? 0))} لـ${who}`,
     );
   }
   for (const i of input.items.filter(

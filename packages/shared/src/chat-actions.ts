@@ -22,6 +22,8 @@ export const APP_ACTION_KINDS = [
   "daftar_cancel",
   "daftar_answer",
   "daftar_remind",
+  /** Part of a debt paid back (2026-11-28): ref (a Daftar entry or debt item) or person, amount. */
+  "daftar_payment",
   // Trackers
   "create_tracker",
   "log_tracker",

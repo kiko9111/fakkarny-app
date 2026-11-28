@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { Item, Memory, Message, TimeOfDay, User } from "./entities";
+import { RepeatRule } from "./repeat-rule";
 import { CheckinInterval, Language, Tone } from "./enums";
 import { BriefTopic, MAX_BRIEF_TOPICS } from "./brief";
 import { CITY_IDS } from "./local";
@@ -108,6 +109,8 @@ export const PatchItemRequest = z
     /** Fire at a place (its words); null takes the place off. */
     place: z.string().trim().min(1).max(60).nullable().optional(),
     place_on: z.enum(["arrive", "leave"]).optional(),
+    /** How it repeats ("every Sun and Tue", "day 1 of every month"); null stops the repeat. */
+    repeat_rule: RepeatRule.nullable().optional(),
   })
   .refine((v) => Object.keys(v).length > 0, "Nothing to update");
 export type PatchItemRequest = z.infer<typeof PatchItemRequest>;

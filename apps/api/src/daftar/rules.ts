@@ -55,6 +55,13 @@ export function nudgeShareText(i: TextInput): string {
   return `أهلاً 🌟 زكي بيفكّرنا بس بالـ${money}${i.note ? ` (${i.note})` : ""}. وقت ما يناسبك، من غير أي ضغط.\n${i.url}`;
 }
 
+/** Zaki's line to the other person when part of a debt is paid back (2026-11-28, "amounts that bend"). */
+export function paidPartLine(lang: Lang, otherName: string, paid: number, left: number, currency: string): string {
+  const p = formatAmount(paid, currency, lang);
+  const l = formatAmount(left, currency, lang);
+  return lang === "en" ? `${otherName} marked ${p} as paid back. ${l} left 👌` : `${otherName} علّم إن ${p} اترجعوا. فاضل ${l} 👌`;
+}
+
 /** Zaki's line in the creator's chat when the other person answers or settles. */
 export function updateLine(lang: Lang, event: "confirmed" | "disputed" | "settled", otherName: string, amount: number, currency: string): string {
   const money = formatAmount(amount, currency, lang);

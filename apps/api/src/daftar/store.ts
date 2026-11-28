@@ -3,7 +3,7 @@ import type { DaftarEntry as WireEntry } from "@fakkarni/shared";
 import { Prisma as PrismaNs, type DaftarEntry, type Prisma, type PrismaClient, type User } from "../generated/prisma/client";
 import { newInviteCode } from "../circles/rules";
 import { activityCard, LABEL } from "../chat/cards";
-import { flip, formatAmount, updateLine, type Lang } from "./rules";
+import { flip, formatAmount, paidPartLine, updateLine, type Lang } from "./rules";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 export type EntryWithPeople = DaftarEntry & { creator: Pick<User, "id" | "name" | "instapayLink" | "language">; other: Pick<User, "id" | "name" | "instapayLink" | "language"> | null };
@@ -26,6 +26,7 @@ export function toWireEntry(e: EntryWithPeople, viewerId: string, base: string):
     other_name: mine ? e.other?.name ?? e.otherName : e.creator.name ?? (langOf(e.other ?? e.creator) === "en" ? "Your friend" : "صاحبك"),
     direction,
     amount: Number(e.amount),
+    paid: Number(e.paid ?? 0),
     currency: e.currency,
     note: e.note,
     status: e.status,
@@ -72,6 +73,33 @@ export async function settle(prisma: PrismaClient, entryId: string, byUserId: st
     if (tell) await postUpdate(tx, tell.id, `daftar:${e.id}:settled`, updateLine(langOf(tell), "settled", about, Number(e.amount), e.currency), now);
     await tx.event.create({ data: { userId: byUserId, name: "daftar_settled", propsJson: {} } });
     return e;
+  });
+}
+
+/**
+ * Part of a debt paid back: adds to `paid`, and settles the entry once nothing is left. The other
+ * person hears about it in their chat. Null when the entry is closed or the amount is more than is left.
+ */
+export async function payPart(prisma: PrismaClient, entryId: string, byUserId: string, amount: number, now: Date): Promise<{ entry: EntryWithPeople; left: number } | null> {
+  const e = await prisma.daftarEntry.findFirst({ where: { id: entryId, status: { in: ["pending", "confirmed"] } } });
+  if (!e || !(amount > 0)) return null;
+  const left = Math.round((Number(e.amount) - Number(e.paid) - amount) * 100) / 100;
+  if (left < 0) return null;
+  if (left === 0) {
+    const settled = await settle(prisma, entryId, byUserId, now);
+    if (settled) await prisma.daftarEntry.update({ where: { id: entryId }, data: { paid: settled.amount } });
+    return settled ? { entry: settled, left: 0 } : null;
+  }
+  return prisma.$transaction(async (tx) => {
+    // Only if nobody changed it in between (same paid as read).
+    const changed = await tx.daftarEntry.updateMany({ where: { id: entryId, paid: e.paid, status: { in: ["pending", "confirmed"] } }, data: { paid: { increment: amount } } });
+    if (changed.count === 0) return null;
+    const after = await tx.daftarEntry.findUniqueOrThrow({ where: { id: entryId }, include: withPeople });
+    const tell = after.creatorId === byUserId ? after.other : after.creator;
+    const about = after.creatorId === byUserId ? after.creator.name ?? after.otherName : after.other?.name ?? after.otherName;
+    if (tell) await postUpdate(tx, tell.id, `daftar:${after.id}:paid:${Number(after.paid)}`, paidPartLine(langOf(tell), about, amount, left, after.currency), now);
+    await tx.event.create({ data: { userId: byUserId, name: "daftar_paid_part", propsJson: {} } });
+    return { entry: after, left };
   });
 }
 

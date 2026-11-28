@@ -1,0 +1,92 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { INSTALL_ID_HEADER, PostMessageResponse, readRule } from "@fakkarni/shared";
+import { buildApp } from "../app";
+import type { FriendModel, FriendModelResult } from "../ai/model";
+import { hasTestDb, resetDb, testPrisma } from "../../test/db";
+import { createConversationPipeline } from "./conversation";
+import { postDueReminders } from "../proactive/tick";
+
+const usage = { input_tokens: 100, output_tokens: 20, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
+
+function model(queue: FriendModelResult[]): FriendModel {
+  return {
+    async respond() {
+      const next = queue.shift();
+      if (!next) throw new Error("no scripted response");
+      return next;
+    },
+    async complete() {
+      return { text: "summary", usage };
+    },
+  };
+}
+
+// The flex step (pipeline/flex.ts) through the real routes: repeat rules, part payback, instalments.
+describe.skipIf(!hasTestDb)("flex step in the conversation", () => {
+  const prisma = testPrisma();
+  // Thursday 2026-11-19 12:00 in Cairo.
+  const now = new Date("2026-11-19T10:00:00.000Z");
+  const headers = { [INSTALL_ID_HEADER]: randomUUID() };
+  beforeEach(() => resetDb(prisma));
+  afterAll(() => prisma.$disconnect());
+
+  const phone = (text: string) => ({ client_id: randomUUID(), text, created_at: now.toISOString(), timezone: "Africa/Cairo", brain: "phone" });
+
+  it("phone brain: chosen weekdays become a repeat rule, and the reply says it", async () => {
+    const app = buildApp({ logger: false }, { prisma, now: () => now, pipeline: createConversationPipeline({ model: model([]) }) });
+    const res = await app.inject({ method: "POST", url: "/messages", headers, payload: phone("فكرني بالجيم كل حد وتلات الساعة 8 بالليل") });
+    expect(res.statusCode).toBe(201);
+    const body = PostMessageResponse.parse(res.json());
+    expect(body.items).toHaveLength(1);
+    expect(body.items[0]!.repeat_rule).toMatchObject({ freq: "week", days: [0, 2], times: ["20:00"] });
+    // Sunday 22 Nov, 20:00 Cairo.
+    expect(body.items[0]!.remind_at).toBe("2026-11-22T18:00:00.000Z");
+    expect(body.replies[0]!.text).toContain("كل");
+  });
+
+  it("cloud: a monthly bill gets its rule and money; the tick moves it to the next month", async () => {
+    const reply: FriendModelResult = { ok: true, usage, output: { reply: ["تمام!"], create_items: [{ type: "reminder", title: "النت", due_at_local: "2026-12-05T10:00" }], update_items: [], save_memories: [], crisis: false } };
+    const app = buildApp({ logger: false }, { prisma, now: () => now, pipeline: createConversationPipeline({ model: model([reply]) }) });
+    const res = await app.inject({ method: "POST", url: "/messages", headers, payload: { client_id: randomUUID(), text: "فكرني أدفع النت 300 يوم 5 كل شهر", created_at: now.toISOString(), timezone: "Africa/Cairo" } });
+    const body = PostMessageResponse.parse(res.json());
+    const item = body.items.find((i) => i.repeat_rule);
+    expect(item?.repeat_rule).toMatchObject({ freq: "month", month_day: 5 });
+    expect(item?.money).toMatchObject({ kind: "bill", amount: 300 });
+    const stored = await prisma.item.findUniqueOrThrow({ where: { id: item!.id } });
+    expect(stored.remindAt?.toISOString()).toBe("2026-12-05T08:00:00.000Z");
+
+    // The reminder comes due: the chat line is written and it moves to 5 January.
+    const user = await prisma.user.findFirstOrThrow();
+    await postDueReminders(prisma, user, new Date("2026-12-05T08:01:00.000Z"));
+    const after = await prisma.item.findUniqueOrThrow({ where: { id: item!.id } });
+    expect(after.status).toBe("open");
+    expect(after.remindAt?.toISOString()).toBe("2027-01-05T08:00:00.000Z");
+    expect(readRule(after.repeatRule)?.month_day).toBe(5);
+  });
+
+  it("phone brain: part of a debt paid back lowers the debt (with Undo), not settles it", async () => {
+    const app = buildApp({ logger: false }, { prisma, now: () => now, pipeline: createConversationPipeline({ model: model([]) }) });
+    await app.inject({ method: "POST", url: "/messages", headers, payload: phone("سلفت أحمد 2000") });
+    const debt = await prisma.item.findFirstOrThrow({ where: { type: "debt" } });
+    expect(Number(debt.debtAmount)).toBe(2000);
+    const res = await app.inject({ method: "POST", url: "/messages", headers, payload: phone("أحمد رجعلي 500 من الـ2000") });
+    const body = PostMessageResponse.parse(res.json());
+    const after = await prisma.item.findUniqueOrThrow({ where: { id: debt.id } });
+    expect(after.status).toBe("open");
+    expect(Number(after.debtAmount)).toBe(1500);
+    const card = body.replies.flatMap((r) => r.actions ?? []).find((c) => c.kind === "daftar_payment");
+    expect(card).toMatchObject({ status: "done", undoable: true });
+  });
+
+  it("phone brain: a loan paid over 4 months gets a monthly instalment reminder", async () => {
+    const app = buildApp({ logger: false }, { prisma, now: () => now, pipeline: createConversationPipeline({ model: model([]) }) });
+    await app.inject({ method: "POST", url: "/messages", headers, payload: phone("سلفت كريم 4000 وهيرجعهم على 4 شهور") });
+    const reminder = await prisma.item.findFirstOrThrow({ where: { type: "reminder" } });
+    expect(readRule(reminder.repeatRule)).toMatchObject({ freq: "month", count: 4 });
+    expect(reminder.money).toMatchObject({ kind: "instalment", amount: 1000, direction: "owed_to_me" });
+    // Saying it again doesn't make a second instalment reminder.
+    await app.inject({ method: "POST", url: "/messages", headers, payload: phone("كريم هيرجع الـ4000 على 4 شهور") });
+    expect(await prisma.item.count({ where: { type: "reminder" } })).toBe(1);
+  });
+});

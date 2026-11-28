@@ -155,7 +155,7 @@ const plainHost: NotificationHost = {
         body: n.body,
         // A follow-up is a question to answer in the chat, so it has no Done / Later buttons.
         ...(n.kind === "followup" ? {} : { categoryIdentifier: CATEGORY }),
-        data: { type: n.kind === "followup" ? "followup" : "reminder", itemId: item.id, title: item.title, repeating: Boolean(item.repeat_every_minutes) },
+        data: { type: n.kind === "followup" ? "followup" : "reminder", itemId: item.id, title: item.title, repeating: Boolean(item.repeat_every_minutes || item.repeat_rule) },
         sound: true,
         ...(n.alarm ? { priority: Notifications.AndroidNotificationPriority.MAX, interruptionLevel: "timeSensitive" as const } : {}),
       },

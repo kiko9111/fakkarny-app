@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, View } from "react-native";
-import type { Item } from "@fakkarni/shared";
+import { describeRule, type Item } from "@fakkarni/shared";
 import { fill } from "@/circles/logic";
-import { t, dateLocale } from "@/i18n";
+import { t, dateLocale, language } from "@/i18n";
 import { planTimes } from "@/lib/plan-time";
 import { dayOf } from "@/today/glance";
 import { glass, Icon, IconTile, palette, radius, space, Text } from "@/ui";
@@ -25,6 +25,8 @@ export function PlanRow({ item, onDone, flat, late }: { item: Item; onDone: () =
   const { main, reminder } = planTimes(item);
   const reminderText = reminder && main ? (sameDay(reminder, main) ? clock(reminder) : when(reminder)) : null;
   const place = item.place?.trim() || null;
+  // How it repeats ("Every Sun and Tue, 8:00 PM"), and the amount on a bill or an instalment.
+  const repeat = item.repeat_rule ? describeRule(item.repeat_rule, language === "en" ? "en" : "ar") + (item.money ? ` · ${item.money.amount}` : "") : null;
   return (
     <View style={flat ? styles.flat : styles.row}>
       <Pressable onPress={onDone} accessibilityRole="button" accessibilityLabel={`${t.upcoming.done}: ${item.title}`} hitSlop={9} style={({ pressed }) => [styles.check, pressed && styles.checkOn]}>
@@ -34,9 +36,17 @@ export function PlanRow({ item, onDone, flat, late }: { item: Item; onDone: () =
         <Text variant="bodyStrong" numberOfLines={flat ? 1 : 2}>
           {item.title}
         </Text>
-        {main || place ? (
+        {main || place || repeat ? (
           <View style={styles.meta}>
-            {main ? (
+            {repeat ? (
+              <View style={[styles.bit, styles.place]}>
+                <Icon name="repeat" size={14} color={palette.inkSoft} />
+                <Text variant="small" color={palette.inkSoft} numberOfLines={1} style={styles.placeName}>
+                  {repeat}
+                </Text>
+              </View>
+            ) : null}
+            {main && !repeat ? (
               <View style={styles.bit}>
                 <Icon name={late ? "alert-circle-outline" : item.remind_at && !reminder ? "alarm-outline" : "calendar-outline"} size={14} color={late ? palette.danger : palette.inkSoft} />
                 <Text variant={late ? "smallStrong" : "small"} color={late ? palette.danger : palette.inkSoft}>

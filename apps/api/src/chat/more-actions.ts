@@ -1,7 +1,7 @@
 import { CheckinKind, currencyOf, isRamadanSeason, MAX_SPLIT_PEOPLE, parseInstapayLink, SplitInput, type AppAction } from "@fakkarni/shared";
 import { Prisma, type PrismaClient, type User } from "../generated/prisma/client";
 import { askCheckin, inviteToIftar, postCheckin, removeMember } from "../circles/ops";
-import { cancelEntry, createEntry, respond as respondDaftar, settle as settleDaftar, withPeople as daftarPeople, type EntryWithPeople } from "../daftar/store";
+import { cancelEntry, createEntry, payPart, respond as respondDaftar, settle as settleDaftar, withPeople as daftarPeople, type EntryWithPeople } from "../daftar/store";
 import { canCancel as canCancelDaftar, canNudge as canNudgeDaftar, canRespond as canRespondDaftar, canSettle } from "../daftar/rules";
 import { localToUtc, toLocalIso } from "../lib/time";
 import { safeLocalToUtc } from "../pipeline/apply";
@@ -80,6 +80,28 @@ export async function runMore(ctx: Ctx, a: AppAction): Promise<One> {
       if (plan.member) return { card: card(lang, a.kind, "pending", LABEL.daftarAsk(lang, plan.payload.otherName, a.amount, dir, true), "/money", plan.payload) };
       const entry = await createEntry(ctx.prisma, ctx.user, plan.payload, ctx.now);
       return { card: card(lang, a.kind, "done", LABEL.daftarMade(lang, entry.otherName, a.amount, dir, false), `/daftar/${entry.code}`, undefined, { kind: "daftar_entry", entryId: entry.id }) };
+    }
+    case "daftar_payment": {
+      // Part of a debt paid back (pipeline/flex.ts reads it). A Daftar entry the other person sees
+      // waits for a tap; a debt only the user keeps changes now, with Undo.
+      if (!a.amount || !(a.person || a.ref)) return fail(LABEL.failed(lang));
+      const debt = a.ref && isId(a.ref) ? await ctx.prisma.item.findFirst({ where: { id: a.ref, userId: ctx.user.id, status: "open", type: "debt" } }) : null;
+      const e = debt ? null : await findEntry(ctx, { ...a, amount: undefined } as AppAction);
+      if (e) {
+        const name = e.creatorId === ctx.user.id ? e.other?.name ?? e.otherName : e.creator.name ?? "?";
+        const left = Number(e.amount) - Number(e.paid);
+        if (!canSettle(e.status)) return fail(LABEL.notAllowed(lang), `/daftar/${e.code}`);
+        if (a.amount > left) return fail(LABEL.paidTooMuch(lang, name, left), `/daftar/${e.code}`);
+        return { card: card(lang, a.kind, "pending", LABEL.paidPartAsk(lang, name, a.amount, left - a.amount), `/daftar/${e.code}`, { kind: "daftar_payment", entryId: e.id, amount: a.amount }) };
+      }
+      const item = debt ?? (a.person ? await findDebtItem(ctx, { ...a, amount: undefined } as AppAction) : null);
+      if (!item || item.debtAmount === null) return fail(LABEL.noDaftar(lang, a.person), "/money");
+      const before = Number(item.debtAmount);
+      const person = item.debtPerson ?? a.person ?? "?";
+      if (a.amount > before) return fail(LABEL.paidTooMuch(lang, person, before), "/money");
+      const left = Math.round((before - a.amount) * 100) / 100;
+      await ctx.prisma.item.update({ where: { id: item.id }, data: left > 0 ? { debtAmount: left } : { status: "done" } });
+      return { card: card(lang, a.kind, "done", LABEL.paidPart(lang, person, a.amount, left), "/money", undefined, { kind: "debt_amount", itemId: item.id, amount: before, status: "open" }), refresh: true };
     }
     case "daftar_settle":
     case "daftar_cancel":
@@ -551,6 +573,15 @@ export async function runMorePending(prisma: PrismaClient, user: User, c: Stored
       const e = await createEntry(prisma, user, { circleId: p.circleId, otherName: p.otherName, otherUserId: p.otherUserId, direction: p.direction, amount: p.amount, note: p.note }, now);
       // createEntry tells a circle member in their chat.
       return done(LABEL.daftarMade(lang, p.otherName, p.amount, p.direction, Boolean(e.other)), `/daftar/${e.code}`);
+    }
+    case "daftar_payment": {
+      const e = await prisma.daftarEntry.findFirst({ where: { id: p.entryId, OR: [{ creatorId: user.id }, { otherUserId: user.id }] }, include: daftarPeople });
+      if (!e) return fail(LABEL.noDaftar(lang));
+      const name = e.creatorId === user.id ? e.other?.name ?? e.otherName : e.creator.name ?? "?";
+      const out = await payPart(prisma, e.id, user.id, p.amount, now);
+      if (!out) return fail(LABEL.notAllowed(lang));
+      // payPart() tells the other person in their chat.
+      return done(LABEL.paidPart(lang, name, p.amount, out.left));
     }
     case "daftar_settle":
     case "daftar_cancel":

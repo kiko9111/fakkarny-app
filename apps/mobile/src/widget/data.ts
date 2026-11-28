@@ -1,4 +1,4 @@
-import { awakeAtMinutes, nextOccurrences, type Item } from "@fakkarni/shared";
+import { awakeAtMinutes, nextOccurrences, ruleOccurrences, type Item } from "@fakkarni/shared";
 
 /**
  * What the home-screen widget shows (modules/zaki-widget draws it). Pure: built from the plans in
@@ -70,6 +70,8 @@ export interface WidgetInput {
   theme: string;
   /** Waking hours for repeating reminders (the phone assumes 07:00–23:00, as notifications do). */
   awake?: (at: Date) => boolean;
+  /** The phone's time zone, for repeat rules. Defaults to the device's. */
+  tz?: string;
 }
 
 const ms = (at: string | null | undefined) => {
@@ -93,6 +95,12 @@ export function widgetData(input: WidgetInput): WidgetData {
     if (item.status !== "open" || !PLAN_TYPES.has(item.type)) continue;
     const title = item.title.trim();
     if (!title) continue;
+    if (item.repeat_rule) {
+      // The same times its notifications ring at (notifications/plan.ts), in the phone's zone.
+      const times = ruleOccurrences(item.repeat_rule, input.tz ?? Intl.DateTimeFormat().resolvedOptions().timeZone, new Date(now), DOSE_TIMES).map((d) => d.getTime());
+      if (times.length) doses.push({ id: item.id, title, times, first: times[0]! });
+      continue;
+    }
     if (item.repeat_every_minutes) {
       const anchor = ms(item.remind_at) ?? ms(item.due_at);
       if (anchor === null) continue;

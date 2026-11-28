@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
-import { PatchItemRequest, type ItemResponse, type ListItemsResponse, type ListMemoriesResponse } from "@fakkarni/shared";
-import type { Prisma, PrismaClient } from "../generated/prisma/client";
+import { PatchItemRequest, readRule, ruleOccurrences, type ItemResponse, type ListItemsResponse, type ListMemoriesResponse } from "@fakkarni/shared";
+import { Prisma, type PrismaClient } from "../generated/prisma/client";
 import type { preHandlerAsyncHookHandler } from "fastify";
 import { pushNotices } from "../proactive/notify";
 import type { PushSender } from "../proactive/push";
@@ -45,10 +45,25 @@ export const itemRoutes: FastifyPluginAsync<{ prisma: PrismaClient; authenticate
       data.placeOn = body.data.place ? (body.data.place_on ?? existing.placeOn ?? "arrive") : null;
     } else if (body.data.place_on && existing.place) data.placeOn = body.data.place_on;
     if (body.data.remind_at !== undefined) data.remindAt = body.data.remind_at ? new Date(body.data.remind_at) : null;
+    // A new repeat: the reminder moves to its next time; null stops repeating.
+    if (body.data.repeat_rule) {
+      data.repeatRule = body.data.repeat_rule;
+      data.repeatEveryMinutes = null;
+      const next = ruleOccurrences(body.data.repeat_rule, req.user.timezone, now(), 1)[0];
+      if (next && body.data.remind_at === undefined) data.remindAt = next;
+    } else if (body.data.repeat_rule === null) data.repeatRule = Prisma.DbNull;
+    // Done on a reminder that repeats by a rule is done for this time: on to the next one.
+    const rule = body.data.status === "done" && !body.data.repeat_rule ? readRule(existing.repeatRule) : null;
+    const next = rule ? ruleOccurrences(rule, req.user.timezone, now(), 1)[0] : undefined;
+    if (next) {
+      delete data.status;
+      delete data.doneAt;
+      data.remindAt = next;
+    }
     // A task someone asked for: finishing the item tells them, and the circle, that it is done.
     const { item, notices } = await prisma.$transaction(async (tx) => ({
       item: await tx.item.update({ where: { id: existing.id }, data }),
-      notices: body.data.status === "done" ? await finishForItems(tx, [existing.id], now()) : [],
+      notices: data.status === "done" ? await finishForItems(tx, [existing.id], now()) : [],
     }));
     void pushNotices(prisma, push, notices, app.log);
     await prisma.event.create({ data: { userId: req.user.id, name: "item_edited_by_user", propsJson: { fields: Object.keys(body.data) } } });

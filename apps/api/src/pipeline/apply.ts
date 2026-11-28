@@ -1,5 +1,5 @@
-import type { FriendResponse } from "@fakkarni/shared";
-import type { Item, Memory, Message, Prisma, PrismaClient, User } from "../generated/prisma/client";
+import { readRule, ruleOccurrences, type FriendResponse } from "@fakkarni/shared";
+import { Prisma, type Item, type Memory, type Message, type PrismaClient, type User } from "../generated/prisma/client";
 import { localToUtc } from "../lib/time";
 import { finishForItems } from "../tasks/store";
 
@@ -60,7 +60,8 @@ export async function applyActions(prisma: PrismaClient, input: ApplyInput): Pro
       // A reminder always needs a nudge time; fall back to the due time.
       if (c.type === "reminder" && !remindAt) remindAt = dueAt;
       // "Every hour, starting now": no time given, so the first one is one interval from now.
-      const repeat = c.repeat_every_minutes ?? null;
+      // A repeat rule (code read it from the message) wins over the plain interval.
+      const repeat = c.repeat_rule ? null : (c.repeat_every_minutes ?? null);
       if (repeat && !remindAt) remindAt = new Date(now.getTime() + repeat * 60_000);
       items.push(
         await tx.item.create({
@@ -71,8 +72,10 @@ export async function applyActions(prisma: PrismaClient, input: ApplyInput): Pro
             dueAt,
             remindAt,
             // A repeating reminder has no single "after" moment to ask about.
-            followUpAt: repeat ? null : safeLocalToUtc(c.follow_up_at_local, tz),
+            followUpAt: repeat || c.repeat_rule ? null : safeLocalToUtc(c.follow_up_at_local, tz),
             repeatEveryMinutes: repeat,
+            ...(c.repeat_rule ? { repeatRule: c.repeat_rule } : {}),
+            ...(c.money ? { money: c.money } : {}),
             important: c.important ?? false,
             alarm: c.alarm ?? false,
             place: c.place ?? null,
@@ -89,14 +92,19 @@ export async function applyActions(prisma: PrismaClient, input: ApplyInput): Pro
 
     if (input.response.update_items.length) {
       const ids = input.response.update_items.map((u) => u.id);
-      const owned = new Set(
-        (await tx.item.findMany({ where: { userId: user.id, id: { in: ids.filter(isUuid) } }, select: { id: true } })).map((r) => r.id),
-      );
+      const rows = await tx.item.findMany({ where: { userId: user.id, id: { in: ids.filter(isUuid) } }, select: { id: true, repeatRule: true } });
+      const owned = new Set(rows.map((r) => r.id));
+      const rules = new Map(rows.map((r) => [r.id, readRule(r.repeatRule)]));
       for (const u of input.response.update_items) {
         if (!owned.has(u.id)) continue;
         const data: Prisma.ItemUpdateInput = {};
         if (u.title) data.title = u.title;
-        if (u.status) {
+        // Done on a reminder that repeats by a rule ("every Sunday", a monthly bill) is done for
+        // this time: it moves to the next one, and closes only when none is left.
+        const rule = u.status === "done" ? rules.get(u.id) : null;
+        const next = rule ? ruleOccurrences(rule, tz, now, 1)[0] : undefined;
+        if (rule && next) data.remindAt = next;
+        else if (u.status) {
           data.status = u.status;
           data.doneAt = u.status === "done" ? now : null;
         }
@@ -108,6 +116,10 @@ export async function applyActions(prisma: PrismaClient, input: ApplyInput): Pro
         const follow = safeLocalToUtc(u.follow_up_at_local, tz);
         if (follow) data.followUpAt = follow;
         if (u.repeat_every_minutes) data.repeatEveryMinutes = u.repeat_every_minutes;
+        if (u.repeat_rule) {
+          data.repeatRule = u.repeat_rule;
+          data.repeatEveryMinutes = null;
+        } else if (u.repeat_rule === null) data.repeatRule = Prisma.DbNull;
         if (typeof u.alarm === "boolean") data.alarm = u.alarm;
         if (u.place) {
           data.place = u.place;

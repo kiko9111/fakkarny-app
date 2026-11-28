@@ -23,7 +23,10 @@ const ICON: Partial<Record<DaftarAction, IconName>> = { confirm: "checkmark", re
 export function DaftarCard({ entry: fromList, onChanged, flat }: { entry: DaftarEntry; onChanged: () => void; flat?: boolean }) {
   const [open, setOpen] = useState(() => fromList.status === "pending" && !fromList.mine);
   const { shown: entry, busy, waiting, run: send } = useGuess(fromList);
-  const amount = formatMoney(entry.amount);
+  // Part paid back: the row shows what is left, and how much of the whole came back.
+  const paid = entry.status === "settled" ? 0 : entry.paid ?? 0;
+  const amount = formatMoney(Math.max(0, entry.amount - paid));
+  const paidLine = paid > 0 ? fill(t.lay.daftar.paidOf, { paid: formatMoney(paid), total: formatMoney(entry.amount) }) : null;
   const owedToMe = entry.direction === "owed_to_me";
 
   const work = async (fn: () => Promise<DaftarEntry | void>, guess?: DaftarEntry | null) => {
@@ -98,7 +101,7 @@ export function DaftarCard({ entry: fromList, onChanged, flat }: { entry: Daftar
               {entry.other_name}
             </Text>
             <Text variant="small" color={STATUS_INK[entry.status]} numberOfLines={1}>
-              {entry.note ? `${status} · ${entry.note}` : status}
+              {[status, paidLine, entry.note].filter(Boolean).join(" · ")}
             </Text>
           </View>
           {money}
@@ -115,7 +118,7 @@ export function DaftarCard({ entry: fromList, onChanged, flat }: { entry: Daftar
         <View style={styles.flex}>
           <Text variant="bodyStrong">{entry.other_name}</Text>
           <Text variant="small" color={palette.inkSoft} numberOfLines={1}>
-            {entry.note ?? (owedToMe ? t.ui.owedToYou : t.ui.youOwe)}
+            {[paidLine, entry.note ?? (owedToMe ? t.ui.owedToYou : t.ui.youOwe)].filter(Boolean).join(" · ")}
           </Text>
         </View>
         <View style={styles.amount}>

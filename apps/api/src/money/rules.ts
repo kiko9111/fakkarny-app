@@ -1,4 +1,4 @@
-import { BUDGET_WARN_AT, DEFAULT_CURRENCY, moneyWords, type Currency } from "@fakkarni/shared";
+import { BUDGET_WARN_AT, DEFAULT_CURRENCY, moneyWords, parseRepeat, type Currency } from "@fakkarni/shared";
 import { localToUtc, toLocalIso } from "../lib/time";
 import type { ReplyLang } from "../pipeline/rules";
 import { normalize } from "../trackers/match";
@@ -116,7 +116,8 @@ const FILLER = /^(?:في|علي|على|عالـ?|ع|ب|بـ|on|for|in|at|the|a|�
  */
 export function matchMoneyLog(text: string): MoneyHit | null {
   const t = normalize(text);
-  if (t.length > 80 || t.split(/\s+/).length > 9 || NOT_A_LOG.test(t) || DEBT_WORDS.test(t)) return null;
+  // "دفعت النت 300 كل شهر" is a bill that repeats (pipeline/flex.ts), not one payment today.
+  if (t.length > 80 || t.split(/\s+/).length > 9 || NOT_A_LOG.test(t) || DEBT_WORDS.test(t) || parseRepeat(text)) return null;
   const kind = INCOME.test(t) ? "income" : EXPENSE.test(t) ? "expense" : null;
   if (!kind) return null;
   const m = t.match(/(\d+(?:\.\d+)?)\s*(?:k|الف|ألف)?/);

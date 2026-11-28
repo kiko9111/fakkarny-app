@@ -1562,6 +1562,31 @@ Rules:
     `hidden_features` (refreshed hourly in the background per process; FEATURE_HIDING=0 turns it
     off). New entry points for a hideable feature check `showsFeature`.
 
+- Every feature fully flexible (2026-11-28, kareem: "options within every feature, Notion-like, but Zaki
+  builds it"; plan doc https://claude.ai/artifact/XFmAYVA2UThzzHieR5DD8c). Step 1, repeats and amounts that bend:
+  - Repeat rule (packages/shared/src/repeat-rule.ts, pure + tested): `RepeatRule` {freq hour/day/week/month/
+    year, every, days, month_day (-1 = last), nth, month, times, start, until, count, skip}; `parseRepeat`
+    reads Arabic, Franco and English ("كل حد وتلات", "يوم 1 كل شهر", "every other week", "ما عدا الجمعة",
+    "أيام الشغل", "لمدة 3 أيام", "until 7 dec", "كل 8 ساعات لمدة يومين"); `ruleOccurrences(rule, tz, after,
+    max)` in the user's zone with Intl only; `describeRule` for rows and replies. Plain "every hour / every
+    day" stay on `repeat_every_minutes` (`isPlainInterval`). Items carry `repeat_rule` and `money` (JSON
+    columns, migration flex_repeat_money; phone SQLite v7; wire fields default null, so old builds ignore them).
+  - Code reads it, never the model (the strict `respond` schema must not grow): apps/api/src/pipeline/flex.ts
+    `flexActions` (pure) runs after the rule engine in phone mode and after the model in cloud mode (step
+    3b″), on the same input the evals use: part of a debt paid back → app action `daftar_payment` (a debt
+    item drops now with Undo `debt_amount`; a Daftar entry the other person sees is a pending card, then
+    `payPart` adds to daftar_entries.paid, tells them, and settles at 0); a loan "على 4 شهور" → a monthly
+    instalment reminder with `money.kind = instalment` (once per person); "النت 300 كل شهر" → a bill reminder
+    (`money.kind = bill`, not logged today: `matchMoneyLog` skips repeats); otherwise the rule goes on what
+    the turn made. Working days follow the city (UAE Mon–Fri, else Sun–Thu).
+  - Done on a rule reminder (chat, PATCH /items) moves it to its next time and closes it only when none is
+    left; the tick does the same when it comes due. The phone schedules the rule's next 16 times in its own
+    zone (notifications/plan.ts), the widget and Today list it with the repeating ones, Plans rows show
+    `describeRule`, the Daftar shows what is left and "X of Y paid back". Totals count what is left.
+  - Evals: evals/flex (139 cases + 62-case holdout written before the code; `npx tsx flex.ts --set
+    flex|holdout` in evals; flex.test.ts gates both at 95%). 2026-11-28: 15.1% → 100%, holdout unseen 96.8% →
+    100%; family 196/200 and 80/81 unchanged (family.test.ts runs the engine plus flexActions).
+
 ## Milestones (PRD §8)
 - [x] M1 Skeleton: monorepo, Expo placeholder screens, Fastify /health, Prisma schema, shared zod types, vitest
 - [x] M2 Capture and local storage: chat UI, SQLite, outbox sync, POST/GET /messages

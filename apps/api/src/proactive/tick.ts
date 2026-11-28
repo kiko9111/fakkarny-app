@@ -4,7 +4,8 @@ import { costUsd, FRIEND_MODEL, type FriendModel } from "../ai/model";
 import { isAwake, localToUtc, toLocalIso } from "../lib/time";
 
 const isAwakeForNotice = (user: User, now: Date) => isAwake(now, user.timezone, user.wakeTime, user.sleepTime);
-import { nextOccurrences } from "@fakkarni/shared";
+import { nextOccurrences, readRule, ruleOccurrences } from "@fakkarni/shared";
+import { Prisma } from "../generated/prisma/client";
 import { detectScript, replyLang, type ReplyLang } from "../pipeline/rules";
 import { planProactive, type ProactivePlan } from "./plan";
 import { monthGift } from "../money/gift";
@@ -141,7 +142,14 @@ export async function postDueReminders(prisma: PrismaClient, user: User, now: Da
       skipDuplicates: true,
     });
     posted += count;
-    if (item.repeatEveryMinutes) {
+    const rule = readRule(item.repeatRule);
+    if (rule) {
+      // A repeat rule: its next occurrence, at the times the user chose (also at night). A rule
+      // that has run out (an end date or a number of times) is done.
+      const [next] = ruleOccurrences(rule, user.timezone, now, 1);
+      if (next) await prisma.item.update({ where: { id: item.id }, data: { remindAt: next, dueAt: next } });
+      else await prisma.item.update({ where: { id: item.id }, data: { status: "done", doneAt: now, remindAt: null } });
+    } else if (item.repeatEveryMinutes) {
       // Move a repeating reminder to its next waking-hours occurrence.
       const [next] = nextOccurrences(item.remindAt!, item.repeatEveryMinutes, now, 1, (at) => isAwake(at, user.timezone, user.wakeTime, user.sleepTime));
       if (next) await prisma.item.update({ where: { id: item.id }, data: { remindAt: next, dueAt: next } });
@@ -281,7 +289,7 @@ export async function sendFridayCheckup(deps: TickDeps, user: User, now: Date): 
   const timed = { type: { in: ["reminder" as const, "task" as const] } };
   const [done, overdue, upcoming, owedToMe, iOwe, trackers] = await Promise.all([
     deps.prisma.item.count({ where: { userId: user.id, ...timed, status: "done", doneAt: { gte: week } } }),
-    deps.prisma.item.count({ where: { userId: user.id, ...timed, status: "open", repeatEveryMinutes: null, dueAt: { lt: now } } }),
+    deps.prisma.item.count({ where: { userId: user.id, ...timed, status: "open", repeatEveryMinutes: null, repeatRule: { equals: Prisma.DbNull }, dueAt: { lt: now } } }),
     deps.prisma.item.count({ where: { userId: user.id, ...timed, status: "open", dueAt: { gte: now, lt: ahead } } }),
     deps.prisma.item.count({ where: { userId: user.id, type: "debt", status: "open", debtDirection: "owed_to_me" } }),
     deps.prisma.item.count({ where: { userId: user.id, type: "debt", status: "open", debtDirection: "i_owe" } }),

@@ -44,7 +44,7 @@ export function comingUp(items: Item[], now: Date, max = 5): { soon: Item[]; rep
   const passed: { item: Item; at: number }[] = [];
   const again: Item[] = [];
   for (const item of items) {
-    if (item.repeat_every_minutes) {
+    if (item.repeat_every_minutes || item.repeat_rule) {
       again.push(item);
       continue;
     }
