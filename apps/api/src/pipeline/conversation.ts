@@ -252,7 +252,7 @@ export function createConversationPipeline(deps: { model: FriendModel; log?: Fas
         crisis ||= understood.crisis;
         replies = question
           ? answerQuestion(question, { items: ctx.openItems, ...(ctx.app ? { app: ctx.app } : {}), userId: user.id, tz: user.timezone, now }, script).map((r) => swapCurrencyWords(r, currencyOf(user.city)))
-          : templateReply(understood, nowLocal, script, titles);
+          : templateReply(understood, nowLocal, script, titles, ctx.people);
         modelOk = true;
         codeReply = question ? `question:${question.kind}` : understood.ask ? "ask" : "done";
       } else if (brain.output === undefined) {
@@ -294,7 +294,7 @@ export function createConversationPipeline(deps: { model: FriendModel; log?: Fas
         // When the code needs an answer (a missing time / amount / person, or "really cancel?") the reply
         // must ask: a small model that only says "تمام" leaves the user thinking it was saved.
         const skippedAsk = Boolean(understood.ask) && !wrote.some((w) => /[؟?]/.test(w));
-        replies = modelOk && !skippedAsk && !(promisesReminder(wrote) && !setsReminder(actions)) ? wrote : templateReply(understood, nowLocal, script, titles);
+        replies = modelOk && !skippedAsk && !(promisesReminder(wrote) && !setsReminder(actions)) ? wrote : templateReply(understood, nowLocal, script, titles, ctx.people);
       }
     } else {
       const context = forwarded ? `${renderContext(ctx)}\n\n${forwardNote({ homework })}` : renderContext(ctx);

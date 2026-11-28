@@ -1347,6 +1347,60 @@ Rules:
     filled and WhatsApp fills keeps 4.5:1 under the button's 4% gloss. The launcher icon and the
     splash are native: they change with the next Android build, the in-app Zaki art over the air.
 
+  - Design round 2 (2026-11-28, owner pick after an Impeccable critique: "The Glance" everywhere,
+    the circle by person; apps/mobile/PRODUCT.md and DESIGN.md are the records; the audience is
+    wide, no screen assumes a role). Step 1, Today and the circle:
+    - A screen answers in numbers first: `NumberStrip` (src/ui/glance.tsx) holds two or three
+      counts, a cell with 0 is left out, tapping one shows only that, the chosen one is underlined
+      in near-black; red ink only on what is late or missed. Lists are `Rows` (one card, radius 18,
+      `lineStrong` hairlines, rows of about 60dp with `flat`), not a card per row; a capped list
+      ends in `MoreRow`; small doors are `MiniTile` in `MiniTiles`, three to a line.
+    - Today (today/glance.ts, pure): the date, then one "next" line (the next dose still to come
+      today, else the round in which the gam'eya pot is the reader's, else the holiday beside the
+      date); the strip Needs you / Plans / Late; the inbox ranked (`rankNeeds`: a dose nobody
+      marked, gam'eya money late or due today, requests, reviews, Daftar, splits, the rest) and
+      capped at MAX_NEEDS = 4 with "+N more" opening in place; plans (3 beside an inbox, else 5;
+      the newest late plan keeps the first place and says "Late" in red; today shows the clock
+      alone, tomorrow its word); one line of doors (Lists, Tracking, A space for you).
+    - Undo: `notify(text, tone, { label, onPress })` shows a snackbar for 6 s with one way back.
+      It is offered only for the reader's own marks (a dose taken, "I paid" on a gam'eya or a
+      split, a ticked plan: `useItems().reopen`), never for an answer another person already
+      heard (a request's Yes, a Daftar Confirm). A split share is paid from Today (`pay_split`),
+      and `markSplitPaid` writes the saved list.
+    - A circle (app/circle/[id].tsx, circles/people.ts pure): the check-in button, then one row
+      per member (`memberRows`: last check-in, and the one open thing between them and the
+      reader, most pressing first: a dose of theirs nobody marked with Taken, their request with
+      Yes, their homework with Review, what the reader asked them, their next dose), capped at 5;
+      then the jobs as doors with their counts; then the newest 2 lines. A task names its
+      assigner only by name, so a request is put on a member's row only when no other member
+      shares that name. People's rows show faces and `circleStatus` ("3 need you", else the next
+      dose, else the member count) from the saved copies.
+    - Step 2, the Daftar and the chat. Amounts that sum a part up sit in `StatStrip` (the strip's
+      card, not tappable; a headline amount carries its unit): Spending says spent, income and
+      what is left of the month's budgets (only sections with a budget count); People says owed
+      to you, you owe (both count the private notes too: `peopleTotals`, daftar/layout.ts) and
+      what this month asks (a running gam'eya's unpaid round, shares of other people's bills);
+      Splits says open bills, you owe, owed to you (`splitTotals`), and a split's row says the
+      reader's side first (`splitSide`). On People what has a date comes first (gam'eyas, pocket
+      money), then debts as rows in one card whose actions fold under them (`DaftarCard flat`;
+      open from the start only when the entry waits for the reader's answer). The "+" sheet puts
+      the open part's action first (`partFirst`); "New section" shows on Spending and as the
+      last row of "Which section?". The Daftar answer is "Confirm" / "تأكيد" everywhere.
+    - Chat: `DueStrip` (one line under the header, only while something is due and Today has been
+      introduced: "6 need you · dose 8:00 PM", opens Today; saved copies only). The composer
+      keeps 30dp under it while the keyboard is down, clear of the raised Zaki button; quick
+      replies leave while the keyboard is up (a new chat keeps its starters). What Zaki sends by
+      himself is labelled by its client_id prefix (`labelOf`: brief: Daily news, checkup: Your
+      week, memory: Remember?), else by its kind. A forwarded bubble folds at 6 lines.
+    - Step 3, Me and Plans. Me is the name card, then three titled groups (Zaki: Zaki and me,
+      Daily news, What Zaki remembers; This phone: Look, City, Reminders, Advanced; Account:
+      Payments, Privacy), the invite card last. Every row has a value line from saved copies only
+      (memories counted from `peekMemories`, the city with the next prayer there today:
+      `nextPrayer`, me/lines.ts; the running update on Advanced). Plans (/upcoming) is one `Rows`
+      card per day, a late plan in red, and a tick offers Undo as on Today.
+    - Not built from the round-2 brief: a plan row's sheet (move, Later, alarm, Remove), the
+      circle's jobs as one line of six chips, a grouped chat "+" sheet, clocks for times on the
+      Me pages, a "Someone else" chip for task links.
 - Daily news brief (2026-11-27, kareem: "the user chooses topics and Zaki gives a short daily brief").
   Topics and wording in packages/shared/src/brief.ts (12 topics; free 1, Pro up to 5, limits off
   while REQUIRE_SUBSCRIPTION=0; 402 `brief_limit` opens the paywall). users.brief_topics /
@@ -1478,6 +1532,35 @@ Rules:
     /care/new (?circle= or ?edit=), /care/[id] (today, 7 days, Edit, Pause, Delete). A dose due or
     missed shows first in Today's "Needs you" with Taken; the chat "+" offers "Medicine times" for
     family circles. Entry points show only once GET /care answered (old servers: nothing new).
+
+- Core loop, deeper not bigger (2026-11-28, kareem: "money and tasks between family members that
+  nobody has to chase"; no new features; report progress only in numbers).
+  - Eval set: evals/family/family.jsonl (200 synthetic Egyptian family messages: Arabic, Franco,
+    English, messy; built by make.py) and evals/family-holdout (81, a different household, written
+    before any run). Scored per field (action incl. debt direction, amount, person/book/circle,
+    time) by evals/family-score.ts: `npx tsx run.ts --brain rules --set family|family-holdout` in
+    evals, `--brain cloud` with a key. Rule engine 2026-11-28: 131/200 → 196/200 after the error
+    analysis; holdout 72/81 unseen → 80/81. evals/family.test.ts fails CI under 95%. The cloud model
+    is not scored yet (no key). Real family messages are still wanted: add them as `source: "real"`.
+  - PEOPLE (pipeline/people.ts, pure): per person the money both ways (Daftar + debt notes), debts
+    paid back in 180 days and how fast, open asks both ways, circles and memories; the 12 most
+    relevant (named in the chat first) go into the context and the persona uses them unasked. Code
+    replies add the running total after a new debt (`runningTotal`).
+  - Follow-ups for people without the app (proactive/chase.ts pure, tick `sendChase`): Zaki never
+    messages them; it tells the user, with a card that opens WhatsApp with the text ready (an
+    https route: ActionCards opens it with Linking). Fixed steps per open Daftar entry or task link
+    (STEPS), each once (client_id `chase:<subject>`), a missed step skipped, 10:00-21:00 local in
+    waking hours, never in Friday prayer or within 30 min of the user's message, one a day, inside
+    DAILY_ZAKI_BUDGET. Needs PUBLIC_URL for the link text (server.ts passes it to the tick).
+  - Funnel and feature touch (apps/api/src/analytics/funnel.ts, shown on /admin): sign-up, first
+    action, invite, accepted, week-2 return per sign-up week, worked out from stored rows; people
+    per feature in 7 days; follow-ups answered within 3 days.
+  - Hiding (packages/shared/src/features.ts): a feature fewer than 5% of weekly active people touch
+    loses its entry points (circle tiles, chat "+" rows) for people with nothing in it, only from
+    MIN_WEEKLY_USERS_TO_HIDE (200) active people and after its first 4 weeks (FEATURE_SINCE: add a
+    new feature there). Routes and chat still work; the core loop never hides. GET /me carries
+    `hidden_features` (refreshed hourly in the background per process; FEATURE_HIDING=0 turns it
+    off). New entry points for a hideable feature check `showsFeature`.
 
 ## Milestones (PRD §8)
 - [x] M1 Skeleton: monorepo, Expo placeholder screens, Fastify /health, Prisma schema, shared zod types, vitest

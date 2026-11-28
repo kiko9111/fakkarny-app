@@ -66,8 +66,25 @@ export const CaseApp = z.object({
 /** A question Zaki must ask instead of acting, because something is missing (or it must confirm a delete). */
 export const AskSlot = z.enum(["time", "amount", "person", "confirm", "what"]);
 
+/** One thing the core-loop set (evals/family) expects, scored per field by family-score.ts. */
+export const ExpectedAct = z.object({
+  act: z.enum(["debt_owed_to_me", "debt_i_owe", "settle", "assign", "nudge", "remind", "money", "split"]),
+  amount: z.number().optional(),
+  /** The person (or the book / circle for money and split): any of these substrings. */
+  person_any: z.array(z.string()).optional(),
+  /** split: each of these among the people. */
+  people_all: z.array(z.string()).optional(),
+  /** assign: any of these in the task title. */
+  what_any: z.array(z.string()).optional(),
+  due: LocalMinute.optional(),
+  due_date: z.union([LocalDate, z.array(LocalDate)]).optional(),
+});
+export type ExpectedAct = z.infer<typeof ExpectedAct>;
+
 export const EvalCase = z.object({
   id: z.string(),
+  /** "real" = a user's message shared with permission; "synthetic" = written for the set. */
+  source: z.enum(["real", "synthetic"]).optional(),
   /** The part of the app this case tests (per-area miss rates). Derived from the id when absent. */
   area: z.string().optional(),
   tz: z.string().default("Africa/Cairo"),
@@ -108,6 +125,8 @@ export const EvalCase = z.object({
     /** True when the message is small talk that should save no memory. */
     no_memories: z.boolean().optional(),
     note: z.string().optional(),
+    /** Core-loop set only: what must happen, per field (absent = use items/actions). */
+    acts: z.array(ExpectedAct).optional(),
   }),
 });
 export type EvalCase = z.infer<typeof EvalCase>;

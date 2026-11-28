@@ -53,6 +53,8 @@ export const User = z.object({
   brief_time: TimeOfDay.nullable().default(null),
   /** The city the user picked (packages/shared/src/local.ts CITIES id); null until then. Old servers omit it. */
   city: z.string().nullable().default(null),
+  /** Features tucked away because almost nobody uses them (shared features.ts). Old servers omit it. */
+  hidden_features: z.array(z.string()).default([]),
   created_at: Instant,
   last_active_at: Instant.nullable(),
 });

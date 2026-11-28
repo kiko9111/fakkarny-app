@@ -37,7 +37,7 @@ export interface UnderstandInput {
   openItems?: UnderstandItem[];
   app?: {
     circles?: { name: string; kind?: string; members: string[] }[];
-    sections?: { name: string; kind?: string }[];
+    sections?: { name: string; kind?: string; circle?: string | null }[];
     trackers?: { kind: string; name?: string | null }[];
   };
 }
@@ -200,7 +200,8 @@ const AR_SOUND: Record<string, string> = {
 function soundKey(s: string): string {
   const x = fold(s).replace(/\s+/g, "");
   let k = "";
-  if (/[؀-ۿ]/.test(x)) for (const ch of x) k += AR_SOUND[ch] ?? "";
+  // A leading ه is a real h ("هاني" ~ "Hany"); elsewhere it is mostly a vowel ending.
+  if (/[؀-ۿ]/.test(x)) for (const [n, ch] of [...x].entries()) k += n === 0 && ch === "ه" ? "h" : AR_SOUND[ch] ?? "";
   else
     k = x
       .replace(/kh|5/g, "k").replace(/sh|ch/g, "s").replace(/th/g, "t").replace(/gh/g, "g").replace(/q/g, "k").replace(/j/g, "g").replace(/c/g, "k")
@@ -213,12 +214,16 @@ function sameSound(w: string, name: string): boolean {
   if (latin === nameLatin) return false; // same script: plain comparison above already decided
   const word = latin ? w : name;
   if (word.replace(/[^a-z0-9]/gi, "").length < 4 || FRANCO_WORDS[fold(word)] || STOP.has(fold(word)) || TITLE_DROP_FR.test(fold(word)) || TITLE_DROP_EN.test(fold(word))) return false;
+  if (NOT_NAMES.test(fold(word))) return false;
   const a = soundKey(w);
   const b = soundKey(name);
   if (a.length < 2 || a !== b) return false;
-  // Two consonants match too much English ("money" ~ "منى"): then only a capitalised name, or Franco.
-  return a.length >= 3 || /^[A-Z]/.test(word) || messageScript === "franco";
+  // Two consonants match too much English ("money" ~ "منى"): then only a capitalised name, Franco,
+  // or a longer word ("yassin" ~ "ياسين").
+  return a.length >= 3 || /^[A-Z]/.test(word) || messageScript === "franco" || word.replace(/[^a-z]/gi, "").length >= 6;
 }
+/** Words that sound like a name but never are one ("friday" ~ "فريدة", "money" ~ "منى"). */
+const NOT_NAMES = /^(friday|monday|sunday|saturday|tuesday|thursday|wednesday|fridays|money|monies|many|mine|moon|month|mean|minute|minutes|seen|soon|sense|sunny|season|reason|person|tonight|tomorrow|morning|dinner|lunch|school|second|someone|thanks)$/i;
 /** The script of the message being read (set by `understand`; the engine is synchronous). */
 let messageScript: Script = "arabic";
 
@@ -236,8 +241,10 @@ function findCircle(t: Toks, input: UnderstandInput): { name: string; kind?: str
   let best: { name: string; kind?: string; i: number; score: number } | null = null;
   for (const c of circles) {
     const words = c.name.split(/\s+/).map(stem).filter((w) => w.length >= 2);
-    const EN: Record<string, string[]> = { جيم: ["gym"], بيت: ["beit", "bet", "home", "house", "family"], شغل: ["work", "job", "shoghl", "sho8l", "office"], عيله: ["family", "3eila", "3ela", "3eela", "3ayla", "3eyla"], صحاب: ["sa7ab", "s7ab", "friends", "as7ab"], كليه: ["kolleya", "kolya", "kollya", "college", "uni"], شله: ["gang", "shella"], جامعه: ["uni", "university", "college", "gam3a"], نادي: ["club", "nady", "nadi"] };
+    const EN: Record<string, string[]> = { جيم: ["gym"], بيت: ["beit", "bet", "home", "house", "family"], شغل: ["work", "job", "shoghl", "sho8l", "office"], عيله: ["family", "3eila", "3ela", "3eela", "3ayla", "3eyla"], صحاب: ["sa7ab", "s7ab", "friends", "as7ab"], كليه: ["kolleya", "kolya", "kollya", "college", "uni"], شله: ["gang", "shella", "shellet", "shellit", "shela"], اخواتي: ["ekhwaty", "e5waty", "ikhwati", "ekhwati", "siblings", "brothers"], جامعه: ["uni", "university", "college", "gam3a"], نادي: ["club", "nady", "nadi"] };
     const en = words.flatMap((w) => EN[w] ?? [w]);
+    let hits = 0;
+    let firstHit = -1;
     for (let i = 0; i < t.orig.length; i++) {
       const raw = t.orig[i]!.replace(/^(lel|lil|le|l)(?=\p{L}{2,})/u, "");
       const w0 = stem(raw);
@@ -246,10 +253,13 @@ function findCircle(t: Toks, input: UnderstandInput): { name: string; kind?: str
       const alt = { home: "بيت", family: "بيت", house: "بيت", beit: "بيت", bet: "بيت" }[w] ?? w;
       const hit = words.some((cw) => cw === w || cw === wf || cw === stem(alt)) || en.some((cw) => cw === w);
       if (hit) {
-        const score = words.length === 1 ? 2 : 1;
-        if (!best || score > best.score) best = { name: c.name, kind: c.kind, i, score };
+        hits++;
+        firstHit = firstHit < 0 ? i : firstHit;
       }
     }
+    // More of the circle's words named wins ("العيلة الكبيرة" over "عيلة منصور"); a one-word name is sure.
+    const score = hits === 0 ? 0 : words.length === 1 ? 2 : hits === words.length ? 1.5 : 1;
+    if (score && (!best || score > best.score)) best = { name: c.name, kind: c.kind, i: firstHit, score };
   }
   return best;
 }
@@ -654,7 +664,7 @@ function handleClause(text: string, input: UnderstandInput, out: Understood, cha
   }
 
   // ---- split the bill ----
-  if (has(t, "قسم|قسملي|اقسم|قسّم|split|2asem|2assem|e2sem|2sem|2asemly") && !has(t, "قسم جديد|ميزانيه|ميزانيته|ميزانيتها|budget|section|اعمل قسم|افتح قسم")) {
+  if (has(t, "قسم|قسملي|اقسم|قسّم|نقسم|نقسمها|هنقسم|قسمها|قسموا|احسب|احسبها|split|2asem|2assem|e2sem|2sem|2asemly|ne2sem|n2sem|e7seb|e7sebha|2asmo") && !has(t, "قسم جديد|ميزانيه|ميزانيته|ميزانيتها|budget|section|اعمل قسم|افتح قسم")) {
     const paidShare = has(t, "نصيبه|نصيبها|share|naseebo|naseebha");
     if (paidShare) {
       const who = findMember(t, input) ;
@@ -681,6 +691,12 @@ function handleClause(text: string, input: UnderstandInput, out: Understood, cha
     if (!nums.length) {
       out.ask = "amount";
       out.askAbout = script === "english" ? "the bill" : "الحساب";
+      return;
+    }
+    // "قسم ٩٠٠ على اخواتي", "2assem 1500 3ala shellet el nady": among a circle's members.
+    const splitCircle = !people.length ? findCircle(t, input) : null;
+    if (splitCircle) {
+      out.app_actions.push({ kind: "split_bill", amount: Math.max(...nums.map((n) => n.value)), circle: splitCircle.name, people: [] });
       return;
     }
     if (!people.length) {
@@ -800,7 +816,7 @@ function daftarIntent(t: Toks, text: string, input: UnderstandInput, script: Scr
   const money = "فلوس|الفلوس|فلوسه|فلوسها|فلوسي|دين|الدين|felous|flos|el felous|money|debt";
 
   // Remind someone of what they owe: "فكر كريم بالفلوس اللي عليه".
-  if (has(t, "فكر|فكري|نبه|remind|fakar|fakkar") && hasP(t, money + "|اللي عليه|اللي عليها|what he owes|what she owes")) {
+  if (has(t, "فكر|فكري|نبه|remind|fakar|fakkar") && !has(t, SELF_REMIND) && hasP(t, money + "|اللي عليه|اللي عليها|what he owes|what she owes")) {
     const who = findMember(t, input);
     if (who) {
       out.app_actions.push({ kind: "daftar_remind", person: who.m.name });
@@ -825,11 +841,35 @@ function daftarIntent(t: Toks, text: string, input: UnderstandInput, script: Scr
   // Settled: "طارق رجعلي الفلوس", "Hassan paid me back", "رجعت لأحمد فلوسه", "محمود دفع الفلوس".
   const paidMe = has(t, "raga3ly|raga3li|ragga3ly|rag3ly el|رجعلي|رجعتلي|رجع لي|رجعهم|دفعلي|دفع الفلوس|دفعت الفلوس|سدد|paid me back|paid me|gave me back|returned|paid back|rag3li|rag3ly|rag3etly|rag3etli|rag3itly|gave me back|dafa3ly|dafa3 el felous");
   const iPaid = (has(t, "اديت|اديته|اديتها|اديتله|اديتلها|edeet|adeet|edeto|adeto") && has(t, "فلوسه|فلوسها|حقه|حقها|felouso|felousha|7a2o|7a2aha")) || (has(t, "رجعت|rag3t") && has(t, money)) || has(t, "رجعتله|رجعتلها|سددت|i paid back|i returned|paid him back|paid her back|rag3tlo|rag3tlaha");
-  if (paidMe || iPaid || (has(t, "دفع|دفعت|dafa3|paid") && has(t, money))) {
+  // "ليه عندي ٣٠٠" is "I hold 300 of his", not "why".
+  const question = /[?؟]\s*$/.test(text) || (has(t, QUESTION + "|howa|هو انا|wala la2|ولا لا") && !has(t, "ليه عندي|ليها عندي|leeh 3andy|leeha 3andy|lih 3andy"));
+  // Any pay word with the person of an open entry: "khalas sherif dafa3", "عم سيد دفع ال ٢٠٠", "paid Um Ali back".
+  const payWord = has(t, "دفع|دفعت|دفعتله|دفعتلها|رجع|رجعت|حول|حولي|حولتلي|حولتله|حولتلها|ادالي|اداني|ادتني|ادتلي|edetha|edeto|edetlo|edetlaha|dafa3|dafa3et|dafa3t|raga3|rag3et|rag3it|7awel|7awelly|7awelt|paid|returned|sent|transferred|gave");
+  const borrowWord = has(t, "خد|خدت|استلف|استلفت|سلفت|سلفته|5ad|5adet|estalaf|salaft|borrowed|took|lent|owes|عليه|عليها|3aleh|3aleha");
+  if (!question && (paidMe || iPaid || (has(t, "دفع|دفعت|dafa3|paid") && has(t, money)) || (payWord && !borrowWord))) {
     const words = concepts(text);
     const member = findMember(t, input);
+    // "أم علي" / "um ali" / "عم سيد" / "3am sayed": with an honorific, the honorific must come right before the name.
+    const named = (p: string) => {
+      const parts = p.split(/\s+/);
+      const hon = parts.length > 1 && HONORIFIC.test(fold(parts[0]!));
+      const ws = parts.filter((w) => !HONORIFIC.test(fold(w)));
+      if (!ws.length) return false;
+      return ws.every((w) =>
+        t.orig.some((o, k) => {
+          const bare = o.replace(/^(ل|لـ|l|le)(?=\p{L}{2,})/u, "");
+          if (hon) return k > 0 && HONORIFIC.test(fold(t.orig[k - 1]!.replace(/^(ل|لـ|l|le)(?=\p{L}{2,})/u, ""))) && (sameName(bare, w) || soundKey(bare) === soundKey(w));
+          return sameName(o, w) || sameName(bare, w);
+        }),
+      );
+    };
     const debt = open.find(
-      (o) => o.type === "debt" && o.debt_person && ([...concepts(o.debt_person)].some((c) => words.has(c)) || (member && sameName(o.debt_person, member.m.name)) || t.orig.some((w) => sameName(w, o.debt_person!))),
+      (o) =>
+        o.type === "debt" &&
+        o.debt_person &&
+        (/\s/.test(o.debt_person) && HONORIFIC.test(fold(o.debt_person.split(/\s+/)[0]!))
+          ? named(o.debt_person)
+          : [...concepts(o.debt_person)].some((c) => words.has(c)) || (member && sameName(o.debt_person, member.m.name)) || t.orig.some((w) => sameName(w, o.debt_person!)) || named(o.debt_person)),
     );
     if (debt) {
       out.update_items.push({ id: debt.id, status: "done" });
@@ -842,9 +882,14 @@ function daftarIntent(t: Toks, text: string, input: UnderstandInput, script: Scr
     }
   }
 
-  // New debt.
+  // New debt. A question about money ("how much does Rania owe me?") or a gift is not one.
+  if (question) return false;
+  if (has(t, "هديه|هدية|gift|hedeya|hedia") && !has(t, "فلوس هديه|فلوس هدية|felous hedeya|for a gift|for the gift")) return false;
+  if (has(t, "مش عايزاها ترجعهم|مش عايزه ترجعهم|مش عايزها ترجع|مش عايزه يرجعهم|مش عايز يرجعهم|مش لازم ترجعهم|مش لازم يرجعهم|don't want it back|dont want it back|mesh 3ayzaha|mesh 3ayez yrag3")) return false;
   const d = parseDebt(t, text, script);
   if (!d) return false;
+  // "remember when Khaled borrowed my car": a borrow with no amount and no money word is not a debt.
+  if (d.loose && !d.amount && !hasP(t, money + "|شويه فلوس|shwayet felous|some money|cash|كاش")) return false;
   // A circle member keeps the spelling the app knows ("nada" → "Nada", "sami" → "سامي").
   const known = members(input).find((m) => sameName(d.person, m.name));
   if (known) d.person = known.name;
@@ -871,6 +916,30 @@ interface Debt {
   person: string;
   amount: number | null;
   direction: "owed_to_me" | "i_owe";
+  /** Read from a borrow / take verb: with no amount it needs a money word ("borrowed my car" is not a debt). */
+  loose?: boolean;
+}
+
+/** Words that describe a person rather than name them ("عم سيد البواب", "حسام زميلي", "ريما بنت خالتي"). */
+const DESCRIBES = /^(البواب|بواب|جارتنا|جارنا|جارتي|جاري|جيرانا|زميلي|زميلتي|زمايلي|صاحبي|صاحبتي|صحابي|بنت|ابن|اخت|اخو|خالتي|عمتي|عمي|خالي|مرات|جوز|still|also|already|again|just|never|always|el|my|our)$/i;
+const HONORIFIC = /^(ام|أم|ابو|أبو|عم|خالة|خاله|طنط|ست|um|om|umm|abu|abo|3am|tant)$/i;
+/** The name in a few words before or after a verb: descriptors dropped, "أم علي" kept whole. */
+function nameIn(words: string[]): string {
+  const ws = words.map((w) => w.replace(/[،,.!]+$/, "")).filter((w) => w && !DESCRIBES.test(fold(w)));
+  if (!ws.length) return "";
+  const i = ws.length - 1;
+  if (i > 0 && HONORIFIC.test(fold(ws[i - 1]!))) return `${ws[i - 1]} ${ws[i]}`;
+  if (HONORIFIC.test(fold(ws[i]!)) && words.length > ws.length) return ws[i]!;
+  return ws[i]!;
+}
+/** Same, reading forward from a capture ("لأم علي تمن العيش" → "أم علي"). */
+function nameAfter(rest: string): string {
+  const ws = rest.trim().split(/\s+/).map((w) => w.replace(/[،,.!]+$/, ""));
+  let i = 0;
+  while (i < ws.length - 1 && DESCRIBES.test(fold(ws[i]!))) i++;
+  const first = (ws[i] ?? "").replace(/^(لـ|ل)(?=\p{L}{2,})/u, "");
+  if (HONORIFIC.test(fold(first)) && ws[i + 1]) return `${first} ${ws[i + 1]}`;
+  return first;
 }
 
 function parseDebt(t: Toks, text: string, script: Script): Debt | null {
@@ -898,9 +967,8 @@ function parseDebt(t: Toks, text: string, script: Script): Debt | null {
   };
   const tokensBefore = (idx: number, n = 2) => {
     const before = t.orig.slice(0, idx).filter((w) => !/^(ya3ni|يعني|و|w|and|so|ان|إن|en|that|في|الدفتر|daftar|سجل|حط|اكتب)$/i.test(fold(w)));
-    const last = before.slice(-n);
-    if (last.length === 2 && !/^(ام|ابو|عم|خاله|طنط|ست|um|om|abu|abo|3am|tant)$/i.test(fold(last[0]!))) return last.slice(1).join(" ");
-    return last.join(" ");
+    if (n === 1) return before.slice(-1).join(" ");
+    return nameIn(before.slice(-4));
   };
   const idxOf = (re: RegExp) => {
     const m = re.exec(f);
@@ -909,40 +977,58 @@ function parseDebt(t: Toks, text: string, script: Script): Debt | null {
   };
 
   // English
-  let m = /\b([a-z]+(?: [a-z]+)?)\s+(?:borrowed|took|owes me|owe me)\b/i.exec(text);
+  let m = /\b([a-z]+(?: [a-z]+){0,2})\s+(?:borrowed|took|owes me|owe me)\b/i.exec(text);
   if (m && !/^(i|we|you|ya3ni)$/i.test(m[1]!.split(" ").pop()!)) {
-    const name = m[1]!.split(" ").filter((w) => !/^(ya3ni|so|and|that)$/i.test(w)).pop()!;
-    return { person: cap(name), amount: amountOf(), direction: "owed_to_me" };
+    const name = m[1]!.split(" ").filter((w) => !/^(ya3ni|so|and|that|still|also|already|again|just|never|always|brother|sister|my|our|friend|cousin)$/i.test(w)).pop();
+    if (name) return { person: cap(name), amount: amountOf(), direction: "owed_to_me", loose: !/owe/i.test(m[0]) };
   }
-  m = /\bi\s+(?:lent|loaned|gave)\s+([a-z]+)\s+(?:\d|[a-z]+\s+\d)/i.exec(text);
+  m = /(?:^|\bi\s+|,\s*)(?:lent|loaned|gave)\s+([a-z]+)\s+(?:\d|[a-z]+\s+\d)/i.exec(text);
   if (m && !/^(him|her|them|it|my|the|a)$/i.test(m[1]!)) return { person: cap(m[1]!), amount: amountOf(), direction: "owed_to_me" };
-  m = /\bi\s+(?:borrowed|took)\s+(?:\d+\s+)?(?:from|off)\s+([a-z]+)/i.exec(text) ?? /\bi\s+owe\s+([a-z]+)/i.exec(text);
+  m = /(?:^|\bi\s+)(?:borrowed|took)\s+(?:\d+\s+)?(?:from|off)\s+([a-z]+)/i.exec(text) ?? /(?:^|\bi\s+)(?:borrowed|took)\s+\d+\s+(?:\S+\s+)?(?:from|off)\s+([a-z]+)/i.exec(text) ?? /(?:^|\bi\s+)owe\s+(?:the\s+|my\s+)?([a-z]+)/i.exec(text);
   if (m) return { person: cap(m[1]!), amount: amountOf(), direction: "i_owe" };
+  // "need to pay back Dina 300 by sunday", "pay Sherif back 450": the user owes them (not a reminder ask).
+  m = /\bpay\s+back\s+([a-z]+)\b/i.exec(text) ?? /\bpay\s+([a-z]+)\s+back\b/i.exec(text);
+  if (m && !has(t, REMIND) && !/^(the|my|it|him|her|them)$/i.test(m[1]!)) {
+    const amount = amountOf();
+    if (amount) return { person: cap(m[1]!), amount, direction: "i_owe" };
+  }
 
   // Arabic
   let i = idxOf(/(?<![\p{L}])(خد|خدت|استلف|استلفت|سلفته|اخدت مني)(?![\p{L}])/u);
   if (i > 0 && !/^(انا|ana)$/.test(t.f[i - 1]!) && !R(`^(?:${REMIND})$`).test(t.f[i - 1]!)) {
     const p = tokensBefore(i);
-    if (p) return { person: person(p), amount: amountOf(/(هيدفع|هتدفع|هيرجع|hayedfa3|hatedfa3|بـ|ب\d)/u), direction: "owed_to_me" };
+    if (p) return { person: person(p), amount: amountOf(/(هيدفع|هتدفع|هيرجع|hayedfa3|hatedfa3|بـ|ب\d)/u), direction: "owed_to_me", loose: true };
   }
   m = /(?:^|\s)(?:سلفت|سلّفت|ادّيت|اديت)\s+(?!من(?:\s|$))(\S+)/u.exec(text);
   if (m && !/^(فلوس|الفلوس|\d)/.test(fold(m[1]!))) return { person: person(m[1]!.replace(/^ل(?=\p{L}{3,})/u, "")), amount: amountOf(), direction: "owed_to_me" };
-  m = /(\S+(?:\s+\S+)?)\s+(عليه|عليها)\s+/u.exec(text);
+  // "اكتب على خالد ١٢٠٠": put it on their tab.
+  m = /(?:^|\s)(?:اكتب|اكتبي|سجل|سجلي)\s+(?:على|علي|ع)\s+(\S+(?:\s+\S+)?)/u.exec(text);
   if (m) {
-    const words = m[1]!.split(/\s+/);
-    const p = words.length === 2 && /^(أم|ام|أبو|ابو|عم|خالة|طنط)$/.test(words[0]!) ? m[1]! : words.pop()!;
-    if (!/^(اللي|إن|ان|مين)$/.test(p)) return { person: person(p.replace(/^(إن|ان)\s+/, "")), amount: amountOf(), direction: "owed_to_me" };
+    const p = nameAfter(m[1]!);
+    if (p && !/^(البيت|مصاريف|الحساب|حساب|الدفتر|نفسي)/.test(fold(p))) return { person: person(p), amount: amountOf(), direction: "owed_to_me" };
   }
-  m = /(?:عليا|عليّا|عليّ)\s+\S+\s+(?:لـ|ل)\s*(\S+)/u.exec(text) ?? /(?:عليا|عليّا)\s+(?:لـ|ل)(\S+)/u.exec(text);
-  if (m) return { person: person(m[1]!), amount: amountOf(), direction: "i_owe" };
+  m = /(\S+(?:\s+\S+){0,2})\s+(عليه|عليها)\s+(\S+)/u.exec(text);
+  // "رانيا عليها تجيب التورتة", "الدور عليه يقعد": a job, not money.
+  if (m && !(/^[يتن]\p{L}{2,}/u.test(m[3]!) && !/\d/.test(fold(text)))) {
+    const p = nameIn(m[1]!.split(/\s+/));
+    if (p && !/^(اللي|إن|ان|مين|الدور)$/.test(p)) return { person: person(p.replace(/^(إن|ان)\s+/, "")), amount: amountOf(), direction: "owed_to_me" };
+  }
+  m = /(?:عليا|عليّا|عليّ)\s+\S+\s+(?:لـ|ل)\s*(\S+(?:\s+\S+)?)/u.exec(text) ?? /(?:عليا|عليّا|عليّ)\s+((?:لـ|ل)\S+(?:\s+\S+)?)/u.exec(text);
+  if (m && !/^(?:لـ|ل)?\d/.test(fold(m[1]!))) return { person: person(nameAfter(m[1]!)), amount: amountOf(), direction: "i_owe" };
+  // "لازم ارجع لشريف ٤٥٠ يوم السبت": the user owes them (a plan to pay, not a reminder ask).
+  m = /(?:^|\s)(?:ارجع|أرجع|ارجعلـ?|اسدد|أسدد|ادي|أدي)\s+(?:لـ\s*|ل)(\S{2,}(?:\s+\S+)?)/u.exec(text);
+  if (m && !has(t, REMIND)) {
+    const amount = amountOf();
+    if (amount) return { person: person(nameAfter(m[1]!)), amount, direction: "i_owe" };
+  }
   // "ليه عندي ٣٠٠ لحسن" / "حسن ليه عندي ٣٠٠": money of theirs the user holds.
   m = /(?:^|\s)(?:ليه|ليها)\s+عندي\s+\S+(?:\s+\S+)?\s+(?:لـ|ل)\s*(\S+)/u.exec(text) ?? /(\S+)\s+(?:ليه|ليها)\s+عندي(?![\p{L}])/u.exec(text);
   if (m && !/^(انا|هو|هي)$/.test(m[1]!)) return { person: person(m[1]!.replace(/^ل(?=\p{L}{3,})/u, "")), amount: amountOf(), direction: "i_owe" };
   // "مريم مستلفة مني ١٠٠٠" / "يوسف مديون ليا ب ٥٠٠": they owe the user.
   m = /(\S+)\s+(?:مستلف|مستلفه|مستلفة|واخد|واخده|واخدة|مديون|مديونه|مديونة)\s+(?:\S+\s+)?(?:مني|منى|ليا|لي)(?![\p{L}])/u.exec(text);
   if (m && !/^(انا|أنا|انت|إنت)$/.test(m[1]!)) return { person: person(m[1]!), amount: amountOf(), direction: "owed_to_me" };
-  m = /(?:مستلف|مستلفه|مستلفة|استلفت|اتسلفت)\s+(?:\S+\s+)?من\s+(\S+)/u.exec(text);
-  if (m) return { person: person(m[1]!), amount: amountOf(), direction: "i_owe" };
+  m = /(?:مستلف|مستلفه|مستلفة|استلفت|اتسلفت)\s+(?:\S+\s+)?من\s+(\S+(?:\s+\S+){0,2})/u.exec(text);
+  if (m) return { person: person(nameAfter(m[1]!)), amount: amountOf(), direction: "i_owe" };
   // "انا مديون ليوسف ب ٦٠٠": the user owes them.
   m = /(?:مديون|مديونه|مديونة|مدين)\s+(?:لـ\s*|ل)(\S{2,})/u.exec(text);
   if (m && !/^(ي|يا)$/.test(m[1]!)) return { person: person(m[1]!), amount: amountOf(), direction: "i_owe" };
@@ -951,7 +1037,7 @@ function parseDebt(t: Toks, text: string, script: Script): Debt | null {
   i = idxOf(/\b(5ad|5adet|5adt|akhad|estalaf|estalafet|esstalaf)\b/i);
   if (i > 0 && !/^(ana)$/.test(t.f[i - 1]!)) {
     const p = tokensBefore(i, 1);
-    if (p && /^[a-z]+$/i.test(p)) return { person: person(p), amount: amountOf(/(hayedfa3|hatedfa3|hayrag3)/i), direction: "owed_to_me" };
+    if (p && /^[a-z]+$/i.test(p)) return { person: person(p), amount: amountOf(/(hayedfa3|hatedfa3|hayrag3)/i), direction: "owed_to_me", loose: true };
   }
   m = /\b(?:salaft|sallaft|salaf|edeet|adeet|edeit)\s+([a-z]+)\b/i.exec(text);
   if (m && !/^(el|men|felous|flos)$/i.test(m[1]!)) return { person: person(m[1]!), amount: amountOf(), direction: "owed_to_me" };
@@ -959,9 +1045,15 @@ function parseDebt(t: Toks, text: string, script: Script): Debt | null {
   if (m) return { person: person(m[1]!), amount: amountOf(), direction: "i_owe" };
   m = /\b([a-z]+)\s+(?:3aleh|3aleha|3alih|3aleeh)\b/i.exec(text);
   if (m && !/^(elly|ely)$/i.test(m[1]!)) return { person: person(m[1]!), amount: amountOf(), direction: "owed_to_me" };
-  m = /\b(?:3alaya|3alaia|3alya)\s+\S+\s+(?:l|le|li|lel)\s+([a-z0-9]+)/i.exec(text);
+  m = /\b(?:3alaya|3alaia|3alya)\s+\S+\s+(?:l|le|li|lel)\s+([a-z0-9]+)/i.exec(text) ?? /\b(?:3alaya|3alaia|3alya)\s+(?:l|le|li)\s+([a-z]+)/i.exec(text);
   if (m) return { person: person(m[1]!), amount: amountOf(), direction: "i_owe" };
-  m = /\b([a-z]+)\s+(?:mestalef|mestalfa|msalef|wa5ed|wa5da|madyoon|madyoona|madyon)\s+(?:\S+\s+)?(?:meny|menny|meni|liya|leya)\b/i.exec(text);
+  // "sagel 3la sherif 300": put it on their tab.
+  m = /\b(?:sagel|sagal|sgl|sagely|ekteb|2ekteb|ektb)\s+(?:3la|3ala|3al|3)\s+([a-z]+)/i.exec(text);
+  if (m && !/^(el|elbeet|beet|nafsy)$/i.test(m[1]!)) return { person: person(m[1]!), amount: amountOf(), direction: "owed_to_me" };
+  // "ana wa5da men farida 50": the user took it from them.
+  m = /\b(?:wa5ed|wa5da|wa5do|wakhed|wakhda)\s+(?:\S+\s+)?men\s+([a-z]+)/i.exec(text);
+  if (m && !/^(el)$/i.test(m[1]!)) return { person: person(m[1]!), amount: amountOf(), direction: "i_owe" };
+  m = /\b([a-z]+)\s+(?:mestalef|mestalfa|msalef|msalfa|mesalfa|msalfah|wa5ed|wa5da|madyoon|madyoona|madyon)\s+(?:\S+\s+)?(?:meny|menny|meni|liya|leya)\b/i.exec(text);
   if (m && !/^(ana|enta|enty)$/i.test(m[1]!)) return { person: person(m[1]!), amount: amountOf(), direction: "owed_to_me" };
   m = /\b(?:madyoon|madyoona|madyon)\s+(?:l|le|li|lel)\s*([a-z]{2,})/i.exec(text);
   if (m) return { person: person(m[1]!), amount: amountOf(), direction: "i_owe" };
@@ -976,8 +1068,14 @@ const cap = (s: string) => (/^[a-z]/.test(s) ? s.charAt(0).toUpperCase() + s.sli
 // Tasks for other people, homework
 // ======================================================================================
 
+const SELF_REMIND = "remind me|فكرني|فكريني|فكّرني|ذكرني|ذكريني|نبهني|نبهيني|fakarny|fakkarny|fkrny|fakarni|fakkarni|fakrny|tfakarny|tfakkarny|متنسانيش|don't let me forget|dont let me forget";
+
 function taskIntent(t: Toks, text: string, input: UnderstandInput, script: Script, out: Understood, circle: { name: string } | null): boolean {
   const now = { local: input.nowLocal };
+  // "remind me to ask Rania…", "fakarny akalem khaled": a reminder for the user, not a job for Rania.
+  if (has(t, SELF_REMIND)) return false;
+  // "maybe I'll ask Hany…", "بفكر أخلي هاني…": thinking aloud, not asking yet.
+  if (has(t, "maybe|thinking of|thinking about|might|i might|بفكر|بفكّر|يمكن|bafakar|bafakkar|yemken")) return false;
   // Nudge / cancel an assigned task: "فكر منى باللبن", "الغي طلب اللبن من منى".
   const who = findMember(t, input);
   if (who && has(t, "فكر|فكري|نبه|nudge|remind|fakar|fakkar") && !has(t, REMIND.replace(/\|remind\|/, "|").replace(/\|reminder$/, ""))) {
@@ -995,8 +1093,8 @@ function taskIntent(t: Toks, text: string, input: UnderstandInput, script: Scrip
     return true;
   }
   // Assign: "قول لعمر يرتب أوضته", "خلي ليلى تحل واجب", "ask Mona to buy milk", "2ol l mona tgeeb".
-  const ask = find(t, "قول|قوله|قولها|قولي ل|خلي|خليه|خليها|اطلب من|ask|tell|get|have|give|2ol l|2ol le|2ol|5ali|5aly|otlob men|e2ol");
-  if (!ask) return false;
+  const ask = find(t, "قول|قوله|قولها|قولي ل|قولي|خلي|خليه|خليها|اطلب من|ask|tell|get|have|give|2ol l|2ol le|2ol|5ali|5aly|otlob men|e2ol");
+  if (!ask) return implicitTask(t, text, input, script, out);
   const askTok = t.starts.findIndex((s) => s >= ask.index);
   // The person right after the verb.
   let target: Member | null = null;
@@ -1038,6 +1136,39 @@ function taskIntent(t: Toks, text: string, input: UnderstandInput, script: Scrip
   const due = w.date ? `${w.date}T${w.clocks[0] ? clockStr(w.clocks[0]) : "09:00"}` : w.clocks.length ? resolveTimes(w, now)[0] : undefined;
   const homework = has(t, "واجب|الواجب|homework|wageb|صفحه|page|صفحة");
   out.app_actions.push({ kind: "assign_task", person: target.name, title: title.slice(0, 60), ...(due ? { due_at_local: due } : {}), ...(homework ? { homework: true } : {}) });
+  // "خلي ياسين وفريدة يرتبوا الصالة": the same job for a second person named right after.
+  const next = t.orig[targetTok + 1] ?? "";
+  const nextName = /^(و|w)(?=\p{L}{2,})/u.test(next) ? next.slice(1) : /^(and|w|و)$/i.test(next) ? t.orig[targetTok + 2] ?? "" : "";
+  const second = nextName ? members(input).find((x) => x.name !== target!.name && sameName(nextName, x.name)) : undefined;
+  if (second) out.app_actions.push({ kind: "assign_task", person: second.name, title: title.replace(R(`^(?:و|w|and)?\\s*${nextName}\\s*`), "").slice(0, 60) || title.slice(0, 60), ...(due ? { due_at_local: due } : {}), ...(homework ? { homework: true } : {}) });
+  return true;
+}
+
+/**
+ * A job said without "tell": "Tarek needs to pick up the kids at 2", "Yassin should study physics
+ * tonight", "عايزة ياسين يغسل العربية الجمعة", "رانيا عليها تجيب التورتة".
+ */
+function implicitTask(t: Toks, text: string, input: UnderstandInput, script: Script, out: Understood): boolean {
+  const who = findMember(t, input);
+  if (!who) return false;
+  const i = who.i;
+  const before = t.f.slice(0, i).join(" ");
+  const after = t.orig.slice(i + 1);
+  let verbAt = -1;
+  if (/^(?:i want|i need|عايز|عايزه|عاوز|عاوزه|محتاج|محتاجه|nefsy|3ayez|3ayza|3awza)?$/i.test(before.trim())) {
+    if (script === "english" && /^(needs|should|has|must|is)$/i.test(after[0] ?? "")) verbAt = /^(has|is)$/i.test(after[0]!) && /^(to|supposed)$/i.test(after[1] ?? "") ? i + 3 : /^needs$/i.test(after[0]!) && /^to$/i.test(after[1] ?? "") ? i + 3 : /^(should|must)$/i.test(after[0]!) ? i + 2 : -1;
+    else if (script !== "english" && before.trim() && /^[يت]\p{L}{2,}/u.test(after[0] ?? "")) verbAt = i + 1;
+    else if (script !== "english" && /^(عليه|عليها|لازم|المفروض)$/.test(fold(after[0] ?? "")) && /^[يت]\p{L}{2,}/u.test(after[1] ?? "")) verbAt = i + 2;
+  }
+  if (verbAt < 0) return false;
+  for (let k = 0; k < verbAt; k++) t.used[k] = true;
+  const w = parseWhen(t.text, { local: input.nowLocal });
+  markWhen(t, w);
+  let title = titleOf(t, script, verbAt - (script === "english" ? 0 : 1)).replace(/^(to|ي|ت)\s+/i, "");
+  if (!title) return false;
+  title = title.slice(0, 60);
+  const due = w.date ? `${w.date}T${w.clocks[0] ? clockStr(w.clocks[0]) : "09:00"}` : w.clocks.length ? resolveTimes(w, { local: input.nowLocal })[0] : undefined;
+  out.app_actions.push({ kind: "assign_task", person: who.m.name, title, ...(due ? { due_at_local: due } : {}) });
   return true;
 }
 
@@ -1189,6 +1320,37 @@ const SECTION_HINTS: [string, string[]][] = [
     ["البيت", "home", "house"]],
 ];
 
+/** Words for the same family thing in every script, so a book's name can be heard in any of them. */
+const FAMILY_ALIASES = [
+  "بيت|البيت|beet|beit|bet|house|home|household",
+  "ماما|امي|mama|mom|mum|mother|mommy|mamy",
+  "بابا|ابويا|ابوي|baba|dad|father|daddy",
+  "اخواتي|اخواتى|اخوتي|ekhwaty|e5waty|ikhwati|ekhwati|siblings|brothers",
+  "تيتا|جدتي|teta|tita|grandma|granny",
+  "جدو|جدي|gedo|geddo|grandpa",
+  "عيله|العيله|family|3eila|3ela|3eela|3ayla",
+  "شقه|الشقه|sha2a|sha2en|apartment|flat",
+];
+const BOOK_GENERIC = /^(مصاريف|مصروف|مصروفات|دفتر|حساب|حسابات|book|expenses|expense|masaref|masareef)$/;
+/** One word of a book's name, as a pattern for has(). */
+function aliasOf(word: string): string {
+  const f = stem(word);
+  const group = FAMILY_ALIASES.find((g) => g.split("|").some((x) => stem(x) === f));
+  return group ?? f.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+/** A section whose own words (or whose circle's) are in the message: the family books first. */
+function bookFor(t: Toks, sections: { name: string; circle?: string | null }[]): string | undefined {
+  let best: { name: string; score: number } | undefined;
+  for (const s of sections) {
+    const words = [...s.name.split(/\s+/), ...(s.circle ? s.circle.split(/\s+/) : [])].filter((w) => !BOOK_GENERIC.test(stem(w)) && stem(w).length >= 2);
+    if (!words.length || (!s.circle && s.name.split(/\s+/).length < 2)) continue;
+    const hits = new Set(words.map(aliasOf).filter((a) => hasP(t, a))).size;
+    const score = hits + (s.circle ? 0.5 : 0);
+    if (hits && (!best || score > best.score)) best = { name: s.name, score };
+  }
+  return best?.name;
+}
+
 function sectionFor(t: Toks, input: UnderstandInput, kind: "expense" | "income"): string | undefined {
   const sections = (input.app?.sections ?? []).filter((s) => (s.kind ?? "expense") === kind);
   // A section named in the text.
@@ -1200,6 +1362,9 @@ function sectionFor(t: Toks, input: UnderstandInput, kind: "expense" | "income")
       if (n && (w === n || wf === n || (n.length >= 3 && (w.startsWith(n) || wf.startsWith(n))))) return s.name;
     }
   }
+  // A family book by what it is about ("مصاريف ماما" ← "dawa mama", "house expenses" → "مصاريف البيت").
+  const book = bookFor(t, sections);
+  if (book) return book;
   // A category word that points at one of their sections.
   for (const [words, names] of SECTION_HINTS) if (has(t, words)) {
     const s = sections.find((x) => names.some((n) => stem(x.name) === stem(n)));
@@ -1251,7 +1416,10 @@ function moneyIntent(t: Toks, text: string, input: UnderstandInput, script: Scri
   const income = has(t, "قبضت|قبضنا|جالي|جاتلي|اخدت المرتب|استلمت المرتب|got paid|received|earned|salary|bonus|2abadt|2abaddt|geli|gali|استلمت");
   // "جبت طلبات البيت ب ٨٥٠", "ركبت تاكسي ب ٦٠", "got a cab for 90": a price after ب / for is a purchase.
   const priced = has(t, "جبت|اشتريت|ركبت|خدت|اخدت|طلبت|gebt|rkbt|rekebt|5adt|talabt|got|took|ordered|bought|took a") && /(?:^|\s)(?:ب|بـ|b|for|be)\s*[\d٠-٩]/iu.test(text);
-  const expense = priced || has(t, "sraft|srft|dfa3t|edfa3t|حطيت بنزين|عبيت بنزين|موّنت|مونت|7atet benzeen|fawelt|صرفت|دفعت|سجل|سجلي|اشتريت|spent|paid|bought|log|sgl|sagel|sagal|saraft|dafa3t|eshtarait|masroof|مصروف");
+  // "حط ٣٠٠ في مصاريف البيت", "da5al 2000 f masareef mama", "house expenses: 600": into a book.
+  const bookFirst = (input.app?.sections ?? []).some((s) => (s.kind ?? "expense") === "expense" && s.name.includes(" ") && fold(text).trim().startsWith(fold(s.name)));
+  const intoBook = bookFirst || has(t, "حط|حطها|حطه|حطيها|حطلي|حطي|اكتبها|اكتبه|اكتبيها|سجلها|سجله|سجليها|da5al|dakhal|d5al|da5alha|zawed|zawwed|zawedha|add|put|sagelt|sagalt|sgelt|logged") || (has(t, "مصاريف|masaref|masareef|masarif|expenses") && !!bookFor(t, (input.app?.sections ?? []).filter((s) => (s.kind ?? "expense") === "expense")));
+  const expense = intoBook || priced || has(t, "sraft|srft|dfa3t|edfa3t|حطيت بنزين|عبيت بنزين|موّنت|مونت|7atet benzeen|fawelt|صرفت|دفعت|سجل|سجلي|اشتريت|spent|paid|bought|log|sgl|sagel|sagal|saraft|dafa3t|eshtarait|masroof|مصروف");
   if (!income && !expense) return false;
   // Debts and bills are not money logs.
   if (has(t, "عليه|عليها|عليا|استلف|خد مني|3aleh|3aleha|5ad meny|borrowed|owes|lazem|لازم|هدفع|have to|need to")) return false;
@@ -1331,7 +1499,8 @@ function updateIntent(t: Toks, text: string, input: UnderstandInput, out: Unders
   if (w.relMin && has(t, REMIND + "|بيها|بيه|beeha|beeh|snooze|later|بعدين|ba3den|b3den|اجلها|اخرها|a5arha|2agelha")) {
     const last = (input.history ?? []).filter((h) => h.role === "assistant").pop()?.text ?? "";
     const target = item ?? bestItem(open, last);
-    if (target) {
+    const pointsBack = has(t, "بيها|بيه|beeha|beeh|snooze|later|بعدين|ba3den|b3den|اجلها|اخرها|a5arha|2agelha");
+    if (target && !(target.type === "debt" && !pointsBack)) {
       const when = addMinutes(now.local, w.relMin);
       out.update_items.push({ id: target.id, due_at_local: when, remind_at_local: when });
       return true;

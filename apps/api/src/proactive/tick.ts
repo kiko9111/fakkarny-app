@@ -9,6 +9,12 @@ import { detectScript, replyLang, type ReplyLang } from "../pipeline/rules";
 import { planProactive, type ProactivePlan } from "./plan";
 import { monthGift } from "../money/gift";
 import { GIFT_FROM_HOUR, GIFT_UNTIL_HOUR, previousMonth } from "../money/rules";
+import { chaseButton, chaseClientId, chaseLine, chaseSubjectOf, chaseWindow, planChase, whatsappRoute } from "./chase";
+import { confirmShareText, nudgeShareText } from "../daftar/rules";
+import { daftarUrl } from "../daftar/store";
+import { taskNudgeText, taskShareText, whenText } from "../links/rules";
+import { taskLinkUrl } from "../links/store";
+import { randomUUID } from "node:crypto";
 import { COOLDOWN_DAYS, planStatusCheck, statusClientId, trackerAskDue, type StatusCheck } from "./status";
 import type { PushSender } from "./push";
 import { writeProactive } from "./write";
@@ -38,6 +44,7 @@ export async function zakiSentToday(prisma: PrismaClient, user: User, now: Date)
         { clientId: { startsWith: "status:" } },
         { clientId: { startsWith: "checkup:" } },
         { clientId: { startsWith: "gift:" } },
+        { clientId: { startsWith: "chase:" } },
         { AND: [{ clientId: { startsWith: "memory:" } }, { clientId: { endsWith: ":0" } }] },
         // One proactive send can be a few bubbles: count its first one.
         { AND: [{ clientId: { startsWith: "proactive:" } }, { clientId: { endsWith: ":0" } }] },
@@ -56,6 +63,8 @@ export interface TickDeps {
   log?: FastifyBaseLogger;
   /** Skip users whose chat is locked (FR-9). */
   requireSubscription?: boolean;
+  /** The public address of the no-app pages (PUBLIC_URL), for the links in follow-ups. */
+  publicUrl?: string;
   /** Where the daily news brief reads the news (brief/news.ts); no brief without it. */
   news?: Omit<NewsDeps, "now">;
 }
@@ -362,6 +371,57 @@ export async function askTrackers(deps: TickDeps, user: User, now: Date): Promis
   return true;
 }
 
+/**
+ * Follow-ups for people without the app (chase.ts): the user hears that a Daftar or task link is
+ * still waiting, with the WhatsApp text ready. Template words, no AI call; one a day at most.
+ */
+export async function sendChase(deps: TickDeps, user: User, now: Date): Promise<boolean> {
+  const base = { now, timezone: user.timezone, wakeTime: user.wakeTime, sleepTime: user.sleepTime, lastUserMessageAt: user.lastUserMessageAt };
+  // The clock first: no queries outside the hours a follow-up may go out.
+  if (!chaseWindow({ ...base, history: [] })) return false;
+  const { prisma } = deps;
+  const [daftar, tasks, past] = await Promise.all([
+    prisma.daftarEntry.findMany({ where: { creatorId: user.id, otherUserId: null, status: { in: ["pending", "confirmed"] } }, take: 50 }),
+    prisma.linkTask.findMany({ where: { creatorId: user.id, status: { in: ["pending", "accepted"] } }, take: 50 }),
+    prisma.message.findMany({ where: { userId: user.id, role: "friend", clientId: { startsWith: "chase:" }, createdAt: { gte: new Date(now.getTime() - 40 * 86400_000) } }, select: { clientId: true, createdAt: true } }),
+  ]);
+  if (!daftar.length && !tasks.length) return false;
+  const chase = planChase({
+    ...base,
+    daftar: daftar.map((e) => ({ id: e.id, otherName: e.otherName, direction: e.direction, amount: Number(e.amount), status: e.status as "pending" | "confirmed", createdAt: e.createdAt, respondedAt: e.respondedAt })),
+    tasks: tasks.map((t) => ({ id: t.id, otherName: t.otherName, title: t.title, status: t.status as "pending" | "accepted", dueAt: t.dueAt, createdAt: t.createdAt, respondedAt: t.respondedAt })),
+    history: past.flatMap((m) => (chaseSubjectOf(m.clientId) ? [{ subject: chaseSubjectOf(m.clientId)!, at: m.createdAt }] : [])),
+  });
+  if (!chase) return false;
+  const script = await scriptFor(prisma, user);
+  const lang = user.language === "en" ? "en" : "ar";
+  const step = chase.subject.split(":").pop()!;
+  let text: string;
+  let share: string | null = null;
+  if (chase.kind === "resend_task" || chase.kind === "nudge_task") {
+    const t = tasks.find((x) => x.id === chase.id)!;
+    text = chaseLine(script, chase.kind, t.otherName, { title: t.title, step });
+    if (deps.publicUrl) {
+      const url = taskLinkUrl(deps.publicUrl, t.code);
+      share = chase.kind === "resend_task" ? taskShareText({ lang, otherName: t.otherName, title: t.title, when: t.dueAt ? whenText(t.dueAt, user.timezone, lang) : null, url }) : taskNudgeText({ lang, otherName: t.otherName, title: t.title, url });
+    }
+  } else {
+    const e = daftar.find((x) => x.id === chase.id)!;
+    text = chaseLine(script, chase.kind, e.otherName, { amount: Number(e.amount), step });
+    if (deps.publicUrl && chase.kind !== "pay_debt") {
+      const input = { lang: lang as "ar" | "en", direction: e.direction, amount: Number(e.amount), currency: e.currency, note: e.note, url: daftarUrl(deps.publicUrl, e.code) };
+      share = chase.kind === "resend_daftar" ? confirmShareText(input) : nudgeShareText(input);
+    }
+  }
+  const route = share ? whatsappRoute(share) : chase.kind === "resend_task" || chase.kind === "nudge_task" ? "/circle" : "/money?part=people";
+  const card = { id: randomUUID(), kind: chase.kind.endsWith("task") ? "task_nudge" : chase.kind === "pay_debt" ? "open_screen" : "daftar_remind", status: "done", label: chaseButton(script, chase.kind), route, lang: script };
+  const made = await prisma.message.createMany({ data: [{ userId: user.id, role: "friend", kind: "followup", text, clientId: chaseClientId(chase.subject), createdAt: now, actionsJson: [card] }], skipDuplicates: true });
+  if (!made.count) return false;
+  await prisma.event.create({ data: { userId: user.id, name: "chase_sent", propsJson: { kind: chase.kind, step, link: Boolean(share) } } });
+  await pushToUser(deps, user, text, "followup");
+  return true;
+}
+
 /** Template words, no AI call. Kind "followup" so builds that predate status checks show it. */
 async function sendStatusCheck(deps: TickDeps, user: User, check: StatusCheck, now: Date) {
   const script = await scriptFor(deps.prisma, user);
@@ -420,6 +480,7 @@ export async function tickUser(deps: TickDeps, user: User, now: Date): Promise<{
   const sent =
     (await sendMonthGift(deps, user, now)) ||
     (await sendFridayCheckup(deps, user, now)) ||
+    (await sendChase(deps, user, now)) ||
     (await sendMemoryMoment(deps, user, now)) ||
     (await askTrackers(deps, user, now)) ||
     Boolean(await runForUser(deps, user, now));

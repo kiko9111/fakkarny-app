@@ -1,5 +1,5 @@
 import { memo, useEffect, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Linking, Pressable, StyleSheet, View } from "react-native";
 import { router, type Href } from "expo-router";
 import type { ChatAction } from "@fakkarni/shared";
 import { setActions } from "@/db/messages";
@@ -25,6 +25,11 @@ const LOOK: Record<ChatAction["status"], { icon: IconName; color: string; bg: st
  * moment ago can't be navigated to in the same frame (`href: null`), so wait for the re-render.
  */
 function open(route: string) {
+  // A follow-up card for someone without the app: WhatsApp with the text ready, from the user's own number.
+  if (/^https:\/\//.test(route)) {
+    void Linking.openURL(route).catch(() => notify(t.chat.openFailed, "error"));
+    return;
+  }
   const place = featureOfRoute(route);
   const wasClosed = place !== null && !unlock.isOpen(place);
   if (place) unlock.open(place);

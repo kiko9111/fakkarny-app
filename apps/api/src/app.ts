@@ -66,6 +66,8 @@ export interface AppDeps {
   adminPassword?: string;
   /** Reuse a caller's user row for this long on reads (plugins/auth.ts). Off (0) by default. */
   userCacheMs?: number;
+  /** Work out which rarely used features to tuck away (analytics/funnel.ts); the server turns it on, tests leave it off. */
+  featureGate?: boolean;
   /** True while this server sends chat replies as they are written: every answer then says so, and phones ask for them. */
   liveReplies?: () => boolean;
   /** Requests per minute per caller (default 600); false disables rate limiting. */
@@ -165,7 +167,7 @@ export function buildApp(opts: FastifyServerOptions = {}, deps: AppDeps = {}) {
     app.register(cardRoutes, { prisma, publicUrl: deps.invites?.publicUrl });
     app.register(photoRoutes, { prisma, authenticate, model: deps.model, now: deps.now, requireSubscription: billing.requireSubscription });
     app.register(homeworkRoutes, { prisma, authenticate, model: deps.model, now: deps.now, push: deps.push, requireSubscription: billing.requireSubscription });
-    app.register(meRoutes, { prisma, auth, authenticate, deleteAuthUser: deps.deleteAuthUser, requireSubscription: billing.requireSubscription });
+    app.register(meRoutes, { prisma, auth, authenticate, featureGate: deps.featureGate, deleteAuthUser: deps.deleteAuthUser, requireSubscription: billing.requireSubscription });
     app.register(bootstrapRoutes, { authenticate });
     if (deps.adminPassword) app.register(adminRoutes, { prisma, password: deps.adminPassword, metrics, now: deps.now });
   }

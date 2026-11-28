@@ -1,3 +1,4 @@
+import { showsFeature } from "@fakkarni/shared";
 import type { Feature } from "../lib/unlock";
 
 /**
@@ -37,6 +38,8 @@ export interface PlusInput {
   /** The server has answered GET /care (an older server has no care circles). */
   care?: boolean;
   circles: readonly PlusCircle[];
+  /** Features tucked away for almost nobody using them (GET /me `hidden_features`). */
+  hidden?: readonly string[];
 }
 
 const withId = (path: string, id: string) => `${path}?circle=${encodeURIComponent(id)}`;
@@ -61,20 +64,20 @@ function toList(ids: readonly string[] | undefined): PlusStep {
   return { go: ids.length === 1 ? `/list/${encodeURIComponent(ids[0]!)}` : "/list" };
 }
 
-export function plusActions({ photos, lists, listIds, care, circles }: PlusInput): PlusRow[] {
+export function plusActions({ photos, lists, listIds, care, circles, hidden }: PlusInput): PlusRow[] {
   const rows: PlusRow[] = [{ key: "remind", place: null, step: { compose: "remind" } }];
-  if (lists) rows.push({ key: "list", place: "today", step: toList(listIds) });
+  if (lists && showsFeature(hidden, "lists", (listIds?.length ?? 0) > 0)) rows.push({ key: "list", place: "today", step: toList(listIds) });
   // With no circle yet, asking someone starts by making one.
   rows.push({ key: "ask", place: "people", step: toCircle(withPeople(circles), "/task/new") ?? { go: "/circle/new" } });
   const homework = toCircle(withPeople(circles.filter((c) => c.kind === "family")), "/homework/plan");
-  if (homework) rows.push({ key: "homework", place: "people", step: homework });
+  if (homework && showsFeature(hidden, "homework")) rows.push({ key: "homework", place: "people", step: homework });
   // Medicine times live in a family circle (often a parent's, who may not have the app): any family circle fits.
   const medicine = care ? toCircle(circles.filter((c) => c.kind === "family"), "/care/new") : null;
-  if (medicine) rows.push({ key: "medicine", place: "people", step: medicine });
-  rows.push({ key: "split", place: "daftar", step: { go: "/split/new" } });
-  if (photos) rows.push({ key: "receipt", place: "daftar", step: { go: "/receipt" } });
+  if (medicine && showsFeature(hidden, "care")) rows.push({ key: "medicine", place: "people", step: medicine });
+  if (showsFeature(hidden, "splits")) rows.push({ key: "split", place: "daftar", step: { go: "/split/new" } });
+  if (photos && showsFeature(hidden, "receipts")) rows.push({ key: "receipt", place: "daftar", step: { go: "/receipt" } });
   // A message from WhatsApp, pasted (every phone; Android builds from 2026-11-27 can also share it straight to Zaki).
-  rows.push({ key: "forward", place: null, step: { go: "/forward" } });
+  if (showsFeature(hidden, "forward")) rows.push({ key: "forward", place: null, step: { go: "/forward" } });
   return rows;
 }
 
