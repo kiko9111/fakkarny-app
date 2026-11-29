@@ -1,5 +1,5 @@
 import type { FastifyBaseLogger } from "fastify";
-import { FriendResponse, phoneReplySchema, PhoneOutput, TRACKER_TEMPLATES, understand, type TrackerKind } from "@fakkarni/shared";
+import { FriendResponse, phoneReplySchema, PhoneOutput, TRACKER_TEMPLATES, severalRequests, understand, type TrackerKind } from "@fakkarni/shared";
 import { Prisma } from "../generated/prisma/client";
 import { addUsage, costUsd, FRIEND_MODEL, type ChatTurn, type FriendModel, type Usage } from "../ai/model";
 import { helplineFor, PERSONA_PROMPT, PERSONA_VERSION } from "../persona/prompt";
@@ -17,6 +17,7 @@ import { logEntryWithStats, loggedLine, trackerFastPath } from "../trackers/stor
 import { moneyFastPath } from "../money/store";
 import { addToList, listFastPath } from "../lists/chat";
 import { gameyaFastPath } from "../gameya/chat";
+import { careFastPath } from "../care/chat";
 import { briefFastPath } from "../brief/chat";
 import { viewsFastPath } from "../views/chat";
 import { isPlainYes, pendingStatus, statusDoneReply } from "../proactive/status";
@@ -144,8 +145,14 @@ export function createConversationPipeline(deps: { model: FriendModel; log?: Fas
       return applyActions(prisma, { user, message, replies: [canned], response: EMPTY_ACTIONS, now });
     }
 
+    // Several asks in one message ("فكرني بكرة البنك، وكريم خد ٢٠٠، وضيف رز"): the one-thing
+    // shortcuts below would do the first and drop the rest, so they step aside for it.
+    const several = !crisisKeyword && !forwarded && ctxEarly && /[،,;]|\s(?:و|w|and)\s|\sو\S/iu.test(message.text)
+      ? severalRequests(understandInput(await ctxEarly, message.text))
+      : false;
+
     // 1a. Trackers by rules: "شربت مية" logs, "تابع معايا المية" starts one. No AI, no allowance used.
-    const tracked = crisisKeyword || forwarded ? null : await trackerFastPath(prisma, user, message.text, script, now);
+    const tracked = crisisKeyword || forwarded || several ? null : await trackerFastPath(prisma, user, message.text, script, now);
     const closesReminder = tracked?.closesReminder === true;
     if (tracked && !closesReminder) {
       counted(prisma, user.id, "reply_fast_path", { tracker: true });
@@ -153,7 +160,7 @@ export function createConversationPipeline(deps: { model: FriendModel; log?: Fas
     }
 
     // 1a'. Expenses and income by rules: "دفعت 300 بنزين" goes to a Daftar section. No AI call.
-    const money = crisisKeyword || forwarded || tracked ? null : await moneyFastPath(prisma, user, message.text, script, now);
+    const money = crisisKeyword || forwarded || tracked || several ? null : await moneyFastPath(prisma, user, message.text, script, now);
     if (money) {
       counted(prisma, user.id, "reply_fast_path", { money: true });
       const result = await withCards(prisma, await applyActions(prisma, { user, message, replies: [money.text], response: EMPTY_ACTIONS, now }), money.cards ?? []);
@@ -161,7 +168,7 @@ export function createConversationPipeline(deps: { model: FriendModel; log?: Fas
     }
 
     // 1a''. Household lists by rules: "ضيف بيض للقايمة", "القايمة فيها ايه", "نازل السوبر ماركت". No AI call.
-    const listed = crisisKeyword || forwarded ? null : await listFastPath(prisma, user, message.text, script, now).catch(() => null);
+    const listed = crisisKeyword || forwarded || several ? null : await listFastPath(prisma, user, message.text, script, now).catch(() => null);
     if (listed) {
       counted(prisma, user.id, "reply_fast_path", { list: true });
       const result = await withCards(prisma, await applyActions(prisma, { user, message, replies: [listed.text], response: EMPTY_ACTIONS, now }), listed.cards);
@@ -169,11 +176,19 @@ export function createConversationPipeline(deps: { model: FriendModel; log?: Fas
     }
 
     // 1a‴. The gam'eya by rules: "دفعت الجمعية", "الدور على مين", "اعمل جمعية". No AI call.
-    const gameya = crisisKeyword ? null : await gameyaFastPath(prisma, user, message.text, script, now).catch(() => null);
+    const gameya = crisisKeyword || several ? null : await gameyaFastPath(prisma, user, message.text, script, now).catch(() => null);
     if (gameya) {
       counted(prisma, user.id, "reply_fast_path", { gameya: true });
       const result = await withCards(prisma, await applyActions(prisma, { user, message, replies: [gameya.text], response: EMPTY_ACTIONS, now }), gameya.cards);
       return { ...result, notices: [...(result.notices ?? []), ...gameya.notices.filter((n) => n.userId !== user.id)] };
+    }
+
+    // 1a‴′. A dose marked from the chat by rules: "بابا خد الأملور", "dad took his pill". No AI call.
+    const dosed = crisisKeyword || forwarded || several ? null : await careFastPath(prisma, user, message.text, script === "english" ? "english" : "arabic", now).catch(() => null);
+    if (dosed) {
+      counted(prisma, user.id, "reply_fast_path", { care: true });
+      const result = await applyActions(prisma, { user, message, replies: [dosed.text], response: EMPTY_ACTIONS, now });
+      return { ...result, notices: [...(result.notices ?? []), ...dosed.notices.filter((n) => n.userId !== user.id)] };
     }
 
     // 1a⁗. The daily news brief by rules: "ابعتلي أخبار الكورة كل يوم الساعة 8", "وقف الأخبار". No AI call.
@@ -185,7 +200,7 @@ export function createConversationPipeline(deps: { model: FriendModel; log?: Fas
 
     // 1a⁗′. Views in words and templates by rules (views/chat.ts): "وريني مصاريف الأكل الشهر ده",
     // "pin what Ahmed owes me", "اعمل قالب لشنطة المدرسة: …", "استخدم قالب شنطة المدرسة بكرة 7". No AI call.
-    const viewed = crisisKeyword || forwarded ? null : await viewsFastPath(prisma, user, message.text, toLocalIso(now, user.timezone).slice(0, 16), script, now).catch((err) => {
+    const viewed = crisisKeyword || forwarded || several ? null : await viewsFastPath(prisma, user, message.text, toLocalIso(now, user.timezone).slice(0, 16), script, now).catch((err) => {
       log?.warn({ err }, "views fast path failed");
       return null;
     });

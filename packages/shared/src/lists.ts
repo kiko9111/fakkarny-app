@@ -149,7 +149,8 @@ export function splitThings(
   const out: { title: string; qty: string | null }[] = [];
   const seen = new Set<string>();
   for (const p of parts) {
-    const m = p.match(/^(\d+(?:[.,]\d+)?|[٠-٩]+)\s*(?:x\s*)?(.+)$/iu);
+    // "3 بيض" / "2x milk" is a quantity; Franco "3ads" (عدس) is a word: a number needs a space or an x after it.
+    const m = p.match(/^(\d+(?:[.,]\d+)?|[٠-٩]+)(?:\s+|\s*x\s*)(.+)$/iu);
     const title = (m ? m[2]! : p).trim().slice(0, LIST_TITLE_MAX);
     const qty = m
       ? m[1]!.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))

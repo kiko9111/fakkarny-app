@@ -20,7 +20,9 @@ export function fold(s: string): string {
     .replace(/ى/g, "ي")
     .replace(/ؤ/g, "و")
     .replace(/ئ/g, "ي")
-    .replace(/[’‘`]/g, "'");
+    .replace(/[’‘`]/g, "'")
+    // A common typo for the hour word ("السعه ٤" = "الساعه ٤").
+    .replace(/(?<![\p{L}])(ال|و?بال|لل)سعه(?![\p{L}])/gu, "$1ساعه");
 }
 
 export type Script = "arabic" | "franco" | "english";
