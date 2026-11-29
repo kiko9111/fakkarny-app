@@ -1,4 +1,4 @@
-import { BUDGET_WARN_AT, DEFAULT_CURRENCY, moneyWords, parseRepeat, type Currency } from "@fakkarni/shared";
+import { BUDGET_WARN_AT, DEFAULT_CURRENCY, moneyWords, numberAt, parseRepeat, type Currency } from "@fakkarni/shared";
 import { localToUtc, toLocalIso } from "../lib/time";
 import type { ReplyLang } from "../pipeline/rules";
 import { normalize } from "../trackers/match";
@@ -106,8 +106,58 @@ export interface MoneyHit {
 
 const NOT_A_LOG = /[?؟]|فكرني|فكريني|remind|بكره|tomorrow|هدفع|هصرف|will |going to|gonna|عايز|عاوز|محتاج|لازم|need to|want to|should|مش |ما |لسه|نسيت|\bnot\b|n't|never|forgot|لو |\bif\b/;
 const DEBT_WORDS = /سلف|استلف|عليا|ليا |عليه|\bowe|\blent\b|borrow|رجع|\bback\b|(?:^|\s)ل[ا-ي]+ (?:\d|ب)|\bto [a-z]+$/;
-const EXPENSE = /(?:^|\s)(?:دفعت|صرفت|اشتريت|جبت|spent|paid|bought)(?=\s)/;
-const INCOME = /(?:^|\s)(?:قبضت|اتقبضت|خدت مرتبي|نزل المرتب|جالي|كسبت|got paid|earned|received)(?=\s)/;
+const EXPENSE = /(?:^|\s)(?:دفعت|صرفت|اشتريت|جبت|spent|paid|bought|sraft|saraft|dafa3t|dfa3t|eshtarait|eshtareet|ishtarait)(?=\s)/;
+const INCOME = /(?:^|\s)(?:قبضت|اتقبضت|خدت مرتبي|نزل المرتب|جالي|كسبت|got paid|earned|received|2abadt|abadt|2bdt|et2abadt)(?=\s)|(?:salary|المرتب|مرتبي|el mortab) (?:came in|نزل|وصل|nezel)/;
+
+/**
+ * What an amount is for, across scripts: picks a section whose name means the same thing
+ * ("للمدرسة" → «مدارس», "food" → «أكل»), and lets a bare "بنزين ٤٠٠" count as a log.
+ */
+const CATEGORIES: Record<string, string[]> = {
+  food: ["اكل", "الاكل", "akl", "el akl", "food", "groceries", "grocery", "سوبر ماركت", "السوبر ماركت", "سوبرماركت", "supermarket", "خضار", "لحمه", "فراخ", "بقاله", "عيش", "طلبات", "غدا", "عشا", "فطار", "مطعم", "restaurant", "lunch", "dinner"],
+  fuel: ["بنزين", "البنزين", "banzeen", "benzeen", "banzin", "fuel", "gas", "petrol", "مواصلات", "المواصلات", "اوبر", "uber", "تاكسي", "taxi", "careem", "كريم باص"],
+  school: ["مدرسه", "المدرسه", "للمدرسه", "مدارس", "المدارس", "school", "madrasa", "el madrasa", "دروس", "درس", "كورس", "courses", "course", "tuition", "مصاريف المدرسه", "كتب", "books"],
+  health: ["علاج", "دوا", "الدوا", "ادويه", "دكتور", "الدكتور", "تحاليل", "التحاليل", "اشعه", "صيدليه", "الصيدليه", "pharmacy", "medicine", "doctor", "dawa", "doctor visit", "lab", "tests"],
+  bills: ["فاتوره", "فواتير", "نت", "النت", "كهربا", "الكهربا", "مياه", "المياه", "غاز", "الغاز", "تليفون", "موبايل", "رصيد", "internet", "electricity", "bill", "bills"],
+  salary: ["مرتب", "المرتب", "مرتبي", "salary", "mortab", "el mortab", "دخل", "income"],
+};
+const CATEGORY_KEYS = Object.keys(CATEGORIES);
+/** The category a few words name ("تحاليل بابا" → health), or null. */
+export function categoryOf(words: string): string | null {
+  const t = ` ${normalize(words).replace(/[^\p{L}\d ]/gu, " ").replace(/\s+/g, " ")} `;
+  for (const k of CATEGORY_KEYS) if (CATEGORIES[k]!.some((w) => t.includes(` ${w} `) || t.includes(` ال${w} `) || t.includes(` ب${w} `) || t.includes(` لل${w.replace(/^ال/, "")} `) || t.includes(` عل${w} `))) return k;
+  return null;
+}
+
+/** A bare amount with what it was for, no verb: "بنزين ٤٠٠", "banzeen b 350", "تحاليل بابا ب ١٢٠٠". */
+function bareLog(t: string): MoneyHit | null {
+  const toks = t.split(/\s+/);
+  if (toks.length > 5) return null;
+  const at = toks.findIndex((w, i) => numberAt(w, toks[i + 1]) !== null && /\d/.test(w));
+  if (at < 0) return null;
+  const n = numberAt(toks[at]!, toks[at + 1])!;
+  // "درس سليم ٧" / "عشا ٩" are times, not amounts: small numbers and time words never log.
+  if (n.value <= 24 || /الساعه|ساعه|sa3a|بالليل|الصبح|الضهر|العصر|المغرب|بكره|bokra|النهارده|يوم|am\b|pm\b|o'?clock/.test(t)) return null;
+  const words = [...toks.slice(0, at), ...toks.slice(at + n.used)].filter((w) => !/^(ب|b|بـ|جنيه|ج|egp|le)$/.test(w));
+  if (!words.length || words.length > 3) return null;
+  const note = words.join(" ");
+  const cat = categoryOf(note);
+  if (!cat || cat === "salary" || cat === "bills") return null;
+  return { kind: "expense", amount: n.value, note };
+}
+
+/** "تلتمية" / "ألفين": a number word right after the verb. */
+function wordAmount(t: string): { amount: number; index: number; length: number } | null {
+  const toks = t.split(/\s+/);
+  let pos = 0;
+  for (let i = 0; i < toks.length; i++) {
+    const w = toks[i]!;
+    const n = /\d/.test(w) ? null : numberAt(w, toks[i + 1]);
+    if (n && n.value >= 10) return { amount: n.value, index: pos, length: toks.slice(i, i + n.used).join(" ").length };
+    pos += w.length + 1;
+  }
+  return null;
+}
 const FILLER = /^(?:في|علي|على|عالـ?|ع|ب|بـ|on|for|in|at|the|a|جنيه|ج|egp|le|pounds?|ريال|درهم|sar|aed|riyals?|dirhams?)\s+/;
 
 /**
@@ -119,13 +169,20 @@ export function matchMoneyLog(text: string): MoneyHit | null {
   // "دفعت النت 300 كل شهر" is a bill that repeats (pipeline/flex.ts), not one payment today.
   if (t.length > 80 || t.split(/\s+/).length > 9 || NOT_A_LOG.test(t) || DEBT_WORDS.test(t) || parseRepeat(text)) return null;
   const kind = INCOME.test(t) ? "income" : EXPENSE.test(t) ? "expense" : null;
-  if (!kind) return null;
-  const m = t.match(/(\d+(?:\.\d+)?)\s*(?:k|الف|ألف)?/);
-  if (!m) return null;
-  let amount = Number(m[1]);
-  if (/\d\s*(?:k|الف)/.test(m[0])) amount *= 1000;
+  if (!kind) return bareLog(t);
+  // A standalone number: the "2" of Franco "2abadt" is a letter.
+  const m = t.match(/(?<![a-z\d])(\d+(?:\.\d+)?)\s*(?:k|الف|ألف)?(?![a-z])/);
+  const w = m ? null : wordAmount(t);
+  if (!m && !w) return null;
+  let amount = m ? Number(m[1]) : w!.amount;
+  if (m && /\d\s*(?:k|الف)/.test(m[0])) amount *= 1000;
   if (!(amount > 0 && amount <= 100_000_000)) return null;
-  let rest = t.slice((m.index ?? 0) + m[0].length).trim();
+  let rest = m ? t.slice((m.index ?? 0) + m[0].length).trim() : t.slice(w!.index + w!.length).trim();
+  // "spent 900 on food" keeps "food"; "salary came in, 15000" has nothing after the amount.
+  if (!rest && m) {
+    const before = t.slice(0, m.index).replace(EXPENSE, " ").replace(INCOME, " ").replace(/[,،]/g, " ").trim();
+    if (categoryOf(before)) rest = before;
+  }
   for (let n = 0; n < 3; n++) rest = rest.replace(FILLER, "");
   rest = rest.replace(/[.!،,]+$/, "").trim();
   return { kind, amount, note: rest && rest.length <= 40 ? rest : null };
@@ -147,6 +204,17 @@ export function pickSection(sections: readonly SectionPick[], hit: MoneyHit, tex
   const t = normalize(text);
   const named = ofKind.filter((s) => t.includes(normalize(s.name)));
   if (named.length === 1) return named[0]!;
+  // A section whose name means the same as what the amount was for ("للمدرسة" → «مدارس»).
+  const cat = categoryOf(hit.note ?? text);
+  if (cat) {
+    const same = ofKind.filter((s) => categoryOf(s.name) === cat);
+    if (same.length === 1) return same[0]!;
+    // Several ("علاج بابا", "علاج ماما"): the one that shares another word with the message.
+    const word = same.filter((s) => normalize(s.name).split(/\s+/).some((x) => x.length > 2 && categoryOf(x) === null && t.includes(x)));
+    if (word.length === 1) return word[0]!;
+    const own = same.filter((s) => !("circle" in s) || !(s as { circle?: unknown }).circle);
+    if (same.length && own.length === 1) return own[0]!;
+  }
   const remembered = lastSectionForNote ? ofKind.find((s) => s.id === lastSectionForNote) : undefined;
   if (remembered) return remembered;
   // The only section of that kind, when the message names nothing else ("قبضت 9000").

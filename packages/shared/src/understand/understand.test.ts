@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { understand } from "./index";
+import { severalRequests, understand } from "./index";
 import { parseWhen as pw } from "./when";
 import { fold } from "./text";
 const parseWhen = (t: string, n: { local: string }) => pw(fold(t), n);
@@ -117,5 +117,37 @@ describe("pickUnderstood", () => {
     expect(pickUnderstood(original, rewrite)).toBe(original);
     const none = u("3ndydctrbkr5");
     expect(pickUnderstood(none, rewrite).create_items[0]?.due_at_local).toBe("2026-11-20T18:00");
+  });
+});
+
+describe("several asks in one message, and the family's shorthand (weekly must-have, 2026-11-30)", () => {
+  const app = { circles: [{ name: "البيت", kind: "family", members: ["تامر", "سليم", "ليلى"] }], sections: [{ name: "بنزين", kind: "expense" }] };
+  const r = (text: string) => understand({ text, nowLocal: "2026-11-19T10:00", app });
+  it("splits at commas and 'and' only when each piece does something", () => {
+    const a = r("فكرني بكرة ١١ البنك، وكريم خد ٢٠٠، وضيف رز للطلبات");
+    expect(a.create_items.map((i) => i.type)).toEqual(["reminder", "debt", "list_item"]);
+    const b = r("فكرني السبت ٩ الدكتور و١٢ النادي");
+    expect(b.create_items.map((i) => i.due_at_local)).toEqual(["2026-11-21T09:00", "2026-11-21T12:00"]);
+    expect(severalRequests({ text: "add لبن to the list and remind me بكرة ٩ الدكتور", nowLocal: "2026-11-19T10:00", app })).toBe(true);
+  });
+  it("keeps one thing whole", () => {
+    expect(r("ياسين استلف مني ٢٠٠ عشان الرحلة وقال هيرجعهم الخميس").create_items).toHaveLength(1);
+    expect(r("فكرني بالجيم كل حد وتلات الساعة 8 بالليل").create_items).toHaveLength(1);
+    expect(r("غلطت، مشربتش الكوباية دي").app_actions.length).toBeLessThanOrEqual(1);
+    expect(severalRequests({ text: "فكرني اجيب عيش ولبن", nowLocal: "2026-11-19T10:00", app })).toBe(false);
+  });
+  it("reads a job said name first", () => {
+    expect(r("ليلى تنام ٩").app_actions[0]).toMatchObject({ kind: "assign_task", person: "ليلى", due_at_local: "2026-11-19T21:00" });
+    expect(r("Selim takes the trash and Laila sets the table").app_actions.map((a) => (a as { person: string }).person)).toEqual(["سليم", "ليلى"]);
+    expect(r("سليم وليلى يرتبوا الصالة").app_actions).toHaveLength(2);
+    expect(r("ليلى تعبانة").app_actions).toHaveLength(0);
+    expect(r("Selim loves pizza").app_actions).toHaveLength(0);
+  });
+  it("adds to the household list by its name", () => {
+    expect(r("dif 3ads w roz lel list").create_items.map((i) => i.title)).toEqual(["3ads", "roz"]);
+    expect(r("ضيف رز للطلبات").create_items[0]).toMatchObject({ type: "list_item", title: "رز" });
+  });
+  it("reads the hour-word typo", () => {
+    expect(r("فكرنى يوم الاتنين السعه ٤ بالكورس").create_items[0]?.due_at_local).toBe("2026-11-23T16:00");
   });
 });

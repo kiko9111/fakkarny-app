@@ -45,7 +45,7 @@ describe("money rules", () => {
     expect(matchMoneyLog("هدفع 300 بكرة")).toBeNull();
     expect(matchMoneyLog("صرفت كام النهارده؟")).toBeNull();
     expect(matchMoneyLog("مدفعتش 300")).toBeNull();
-    expect(matchMoneyLog("اشتريت اللحمة 200")).toEqual({ kind: "expense", amount: 200, note: null });
+    expect(matchMoneyLog("اشتريت اللحمة 200")).toEqual({ kind: "expense", amount: 200, note: "اللحمه" });
   });
 
   it("picks a section by its name, by memory, or when there is only one", () => {
@@ -67,5 +67,43 @@ describe("money rules", () => {
     expect(lines).toContain("أكبر قسم: «أكل» بـ2,500.");
     expect(lines).toContain("1 من 2 أقسام فضلت جوه الميزانية.");
     expect(lines).toContain("وصرفت أقل من الشهر اللي قبله بـ1,000 💪");
+  });
+});
+
+describe("money from chat, wider (weekly must-have, 2026-11-30)", () => {
+  const sections = [
+    { id: "food", name: "أكل", kind: "expense" },
+    { id: "school", name: "مدارس", kind: "expense" },
+    { id: "fuel", name: "بنزين", kind: "expense" },
+    { id: "salary", name: "مرتب", kind: "income" },
+  ];
+  const pick = (text: string) => {
+    const hit = matchMoneyLog(text);
+    return hit ? pickSection(sections, hit, text, null)?.id ?? null : "no-log";
+  };
+  it("reads a bare amount with what it was for", () => {
+    expect(matchMoneyLog("بنزين ٤٠٠")).toMatchObject({ kind: "expense", amount: 400 });
+    expect(matchMoneyLog("banzeen b 350")).toMatchObject({ amount: 350 });
+    expect(matchMoneyLog("تحاليل بابا ب ١٢٠٠")).toMatchObject({ amount: 1200 });
+  });
+  it("never reads a time or a plan as an amount", () => {
+    expect(matchMoneyLog("درس سليم ٧")).toBeNull();
+    expect(matchMoneyLog("درس سليم الساعة 30")).toBeNull();
+    expect(matchMoneyLog("عشا ٩")).toBeNull();
+    expect(matchMoneyLog("الأسعار نار")).toBeNull();
+    expect(matchMoneyLog("كريم ٥٠٠")).toBeNull();
+  });
+  it("reads Franco verbs, number words and income without a verb before the amount", () => {
+    expect(matchMoneyLog("sraft 550 akl")).toMatchObject({ kind: "expense", amount: 550 });
+    expect(matchMoneyLog("2abadt 15000")).toMatchObject({ kind: "income", amount: 15000 });
+    expect(matchMoneyLog("salary came in, 15000")).toMatchObject({ kind: "income", amount: 15000 });
+    expect(matchMoneyLog("دفعت تلتمية للمدرسة")).toMatchObject({ kind: "expense", amount: 300 });
+  });
+  it("picks the section that means the same thing", () => {
+    expect(pick("دفعت تلتمية للمدرسة")).toBe("school");
+    expect(pick("spent 900 on food")).toBe("food");
+    expect(pick("صرفت 450 على el akl")).toBe("food");
+    expect(pick("banzeen b 350")).toBe("fuel");
+    expect(pick("2abadt 15000")).toBe("salary");
   });
 });

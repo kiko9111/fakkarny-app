@@ -9,7 +9,7 @@ import { safeLocalToUtc } from "../pipeline/apply";
 import type { ReplyLang } from "../pipeline/rules";
 import type { Notice } from "../proactive/notify";
 import { addEntry, CATCH_ALL, sameSection, visibleTo, type SectionWithCircle } from "../money/store";
-import { monthOf, monthRange } from "../money/rules";
+import { categoryOf, monthOf, monthRange } from "../money/rules";
 import { assignTask, withPeople as taskPeople, type TaskWithPeople } from "../tasks/store";
 import { withPeople as daftarPeople, type EntryWithPeople } from "../daftar/store";
 import { trackerLabel } from "../trackers/labels";
@@ -260,6 +260,12 @@ async function logMoney(ctx: Ctx, a: AppAction): Promise<One> {
   const kind = a.money_kind ?? "expense";
   let section: SectionWithCircle | null = a.section ? matchByName(ctx.data.sections, a.section, (s) => [s.name]) : null;
   let refresh = false;
+  if (!section && !a.section) {
+    // Nothing named: a section that means the same as what it was for ("banzeen" → «بنزين»).
+    const cat = categoryOf(a.note ?? "");
+    const same = cat ? ctx.data.sections.filter((s) => !s.circleId && s.kind === kind && categoryOf(s.name) === cat) : [];
+    if (same.length === 1) section = same[0]!;
+  }
   if (!section) {
     const own = ctx.data.sections.filter((s) => !s.circleId);
     const wanted = a.section?.trim();

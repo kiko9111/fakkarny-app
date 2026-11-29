@@ -14,7 +14,7 @@ import { addDays, addMinutes, clockStr, parseWhen, resolveTimes, type WhenResult
 import { FRANCO_WORDS, STOP, fold, numberAt, scriptOf, type Script } from "./text";
 import { parsePlaceTrigger, titleWithoutPlace } from "../places";
 
-export { fold, scriptOf, type Script } from "./text";
+export { fold, numberAt, scriptOf, type Script } from "./text";
 export { parseWhen, resolveTimes, addDays, addMinutes } from "./when";
 
 export interface UnderstandItem {
@@ -421,7 +421,8 @@ export function understand(input: UnderstandInput): Understood {
   }
 
   // 2. Several requests in one message: "سجل ٢٠٠ أكل وفكرني بالدكتور بكرة ٦".
-  const parts = splitRequests(text);
+  let parts = splitRequests(text);
+  if (parts.length === 1) parts = looseSplit(text, input) ?? parts;
   parts.forEach((part, i) => handleClause(part, input, out, i > 0, parts.length > 1));
   if (!out.create_items.length && !out.update_items.length && !out.app_actions.length && !out.save_memories.length && !out.ask) out.chat = true;
   return out;
@@ -465,6 +466,96 @@ function splitRequests(text: string): string[] {
   // A lead-in before the real ask ("tomorrow I have a really busy day but please / remind me at 1…").
   const kept = withDay.filter((p, i) => !(i < withDay.length - 1 && /(?:\b(?:but|so)\s*(?:please|pls)?|(?<![\p{L}])(?:بس|bas))\s*$/iu.test(p) && !R(`${B}(?:${REMIND})${E}`).test(fold(p))));
   return kept.length ? kept : withDay;
+}
+
+/** How many things one clause does (items, changes, app actions, a question), on a scratch copy. */
+function unitsOf(part: string, input: UnderstandInput, chained: boolean, multi: boolean): number {
+  return signsOf(part, input, chained, multi).length;
+}
+/** What one clause does, one short signature per thing (to count it and to spot the same thing twice). */
+function signsOf(part: string, input: UnderstandInput, chained: boolean, multi: boolean): string[] {
+  const o: Understood = { create_items: [], update_items: [], save_memories: [], app_actions: [], crisis: false, ask: null, script: messageScript, chat: false };
+  try {
+    handleClause(part, input, o, chained, multi);
+  } catch {
+    return [];
+  }
+  return [...o.create_items.map((x) => JSON.stringify(x)), ...o.update_items.map((x) => JSON.stringify(x)), ...o.app_actions.map((x) => JSON.stringify(x)), ...(o.ask ? [`ask:${o.ask}`] : [])];
+}
+
+const DAY_WORD = /(بعد بكره|ba3d bokra|بكره|بكرة|bokra|tomorrow|النهارده|today|(?:يوم |yom |on )?(?:ال|el ?)?(?:جمعه|جمعة|سبت|حد|احد|اتنين|تلات|اربع|اربعاء|خميس|gom3a|sabt|7ad|etnein|talat|arba3|5amis)|friday|saturday|sunday|monday|tuesday|wednesday|thursday)(?![\p{L}])/iu;
+
+/**
+ * Several things in one message with no "remind me" between them: "فكرني بكرة ١١ البنك، وكريم
+ * خد ٢٠٠، وضيف رز للطلبات", "Selim takes the trash and Laila sets the table". Splits at commas
+ * and "and / و", and keeps the split only when it does more than the whole message read as one:
+ * a piece that does nothing on its own goes back to the piece before it.
+ */
+function looseSplit(text: string, input: UnderstandInput): string[] | null {
+  if (text.length > 400) return null;
+  const names = members(input);
+  const atoms = text
+    .split(/\s*[،,;]\s*(?:و\s*|w\s+|and\s+)?|\s+(?:and|w|و)\s+|\s+(?=و[\p{L}\p{Nd}])/u)
+    .map((a) => a.trim())
+    .filter(Boolean)
+    // "وليد": a name that starts with و stays whole.
+    .reduce<string[]>((acc, a) => {
+      const glued = /^و(?=[\p{L}\p{Nd}])/u.test(a) ? a.slice(1) : a;
+      const first = a.split(/\s+/)[0]!;
+      if (acc.length && glued !== a && names.some((m) => sameName(first, m.name))) acc.push(a);
+      // "كل حد وتلات", "السبت والحد", "every Sunday and Tuesday": a list of days stays in one piece.
+      else if (acc.length && /^(?:يوم |yom |on )?(?:ال|el ?)?(?:جمعه|جمعة|سبت|حد|احد|اتنين|تلات|اربع|اربعاء|خميس|gom3a|sabt|7ad|etnein|talat|arba3|5amis|friday|saturday|sunday|monday|tuesday|wednesday|thursday)(?![\p{L}])/iu.test(fold(glued))) acc[acc.length - 1] = `${acc[acc.length - 1]} و${glued}`;
+      // "w es2alny el sa3a 8", "and ask me at 8": how to follow up belongs to the piece before.
+      else if (acc.length && /^(?:es2alny|is2alny|as2alny|اسالني|اسألني|سالني|ask me|check with me|remind me about it)(?![\p{L}])/iu.test(fold(glued))) acc[acc.length - 1] = `${acc[acc.length - 1]} و${glued}`;
+      else acc.push(glued);
+      return acc;
+    }, []);
+  if (atoms.length < 2) return null;
+  const firstRemind = R(`${B}(?:${REMIND})${E}`).exec(fold(atoms[0]!))?.[0];
+  const day = DAY_WORD.exec(atoms[0]!)?.[1];
+  const pieces: string[] = [];
+  for (const a of atoms) {
+    if (!pieces.length) {
+      pieces.push(a);
+      continue;
+    }
+    // "ياسين استلف ٢٠٠ وقال هيرجعهم الخميس": when it comes back is part of the debt, not a new ask.
+    if (!PAYBACK.test(fold(a)) && unitsOf(a, input, true, true) > 0) {
+      pieces.push(a);
+      continue;
+    }
+    // "فكرني السبت ٩ الدكتور و١٢ النادي": the later time takes the first piece's "remind me" and day.
+    if (firstRemind && /\d/.test(asciiDigitsOf(a))) {
+      const lent = `${firstRemind} ${a}${day && !DAY_WORD.test(a) ? ` ${day}` : ""}`;
+      if (unitsOf(lent, input, true, true) > 0) {
+        pieces.push(lent);
+        continue;
+      }
+    }
+    pieces[pieces.length - 1] = `${pieces[pieces.length - 1]} و${a}`;
+  }
+  if (pieces.length < 2) return null;
+  // A later piece with a time but no day takes the first piece's day ("بكرة البنك ٩ وكمان ٢ الدكتور").
+  const dated = pieces.map((p, i) => (i > 0 && day && !DAY_WORD.test(p) && /\d/.test(asciiDigitsOf(p)) && R(`${B}(?:${REMIND})${E}`).test(fold(p)) ? `${p} ${day}` : p));
+  const wholeSigns = signsOf(text, input, false, false);
+  // A tracker message ("track my water, goal 10") is one thing said in parts.
+  if (wholeSigns.some((x) => x.includes("tracker"))) return null;
+  const each = dated.map((p, i) => signsOf(p, input, i > 0, true));
+  if (each.some((n) => n.length === 0)) return null;
+  const all = each.flat();
+  // The same thing twice ("غلطت، مشربتش الكوباية" → undo, undo) is one thing said twice.
+  if (new Set(all).size < all.length) return null;
+  return all.length > wholeSigns.length ? dated : null;
+}
+const asciiDigitsOf = (s: string) => fold(s);
+const PAYBACK = /(?<![\p{L}])(?:قال|قالت|هيرجع\S*|هترجع\S*|هرجع\S*|يرجع\S*|ترجع\S*|ارجع\S*|رجع\S*|هيدفع\S*|هتدفع\S*|هدفع\S*|يدفع\S*|تدفع\S*|ادفع\S*|يسدد\S*|هيسدد\S*|hatdfa3\S*|haydfa3\S*|hayedfa3\S*|hadfa3\S*|adfa3\S*|hayraga3\S*|hatraga3\S*|haraga3\S*|raga3\S*|pay\S*|back)(?![\p{L}])/iu;
+
+/** Does this message ask for several things at once? The server's one-thing shortcuts step aside for it. */
+export function severalRequests(input: UnderstandInput): boolean {
+  const text = input.text.trim();
+  if (!text || isCrisis(text)) return false;
+  messageScript = scriptOf(text);
+  return splitRequests(text).length > 1 || looseSplit(text, input) !== null;
 }
 
 // ======================================================================================
@@ -1155,22 +1246,46 @@ function implicitTask(t: Toks, text: string, input: UnderstandInput, script: Scr
   const before = t.f.slice(0, i).join(" ");
   const after = t.orig.slice(i + 1);
   let verbAt = -1;
-  if (/^(?:i want|i need|عايز|عايزه|عاوز|عاوزه|محتاج|محتاجه|nefsy|3ayez|3ayza|3awza)?$/i.test(before.trim())) {
+  // "سليم وليلى يرتبوا الصالة", "selim w laila yrato2o el sala": the same job for a second person.
+  const glued = /^(و|w)(?=\p{L}{2,})/u.test(after[0] ?? "") ? after[0]!.slice(1) : "";
+  const joined = glued || (/^(and|w|و)$/i.test(after[0] ?? "") ? after[1] ?? "" : "");
+  const second = joined ? members(input).find((x) => x.name !== who.m.name && sameName(joined, x.name)) : undefined;
+  const skip = second ? (glued ? 1 : 2) : 0;
+  const verb = after[skip] ?? "";
+  // "ليلى تنام ٩": a bare hour at the end of a job is its time.
+  const whenText = /(?<![\d:])([1-9]|1[0-2])$/.test(t.text) && !/(?:الساعه|sa3a|at)\s+\d+$/.test(t.text) ? t.text.replace(/(\d+)$/, "الساعه $1") : t.text;
+  const timed = (() => {
+    const w0 = parseWhen(whenText, { local: input.nowLocal });
+    return Boolean(w0.date || w0.clocks.length || w0.relMin);
+  })();
+  if (!before.trim() && i === 0) {
+    // A name first, then the job, with no "tell" (the family's own shorthand): "ليلى تنام ٩",
+    // "Selim takes the trash". Only with a time, two people, or a chore verb, so "ليلى تعبانة"
+    // and "Selim loves pizza" stay small talk.
+    if (script === "english" && CHORE_EN.test(verb)) verbAt = i + 1 + skip;
+    else if (script !== "english" && /^[يتyt][\p{L}\d]{2,}$/iu.test(verb) && !NOT_A_JOB.test(fold(verb)) && (timed || second)) verbAt = i + 1 + skip;
+  }
+  if (verbAt < 0 && /^(?:i want|i need|عايز|عايزه|عاوز|عاوزه|محتاج|محتاجه|nefsy|3ayez|3ayza|3awza)?$/i.test(before.trim())) {
     if (script === "english" && /^(needs|should|has|must|is)$/i.test(after[0] ?? "")) verbAt = /^(has|is)$/i.test(after[0]!) && /^(to|supposed)$/i.test(after[1] ?? "") ? i + 3 : /^needs$/i.test(after[0]!) && /^to$/i.test(after[1] ?? "") ? i + 3 : /^(should|must)$/i.test(after[0]!) ? i + 2 : -1;
     else if (script !== "english" && before.trim() && /^[يت]\p{L}{2,}/u.test(after[0] ?? "")) verbAt = i + 1;
     else if (script !== "english" && /^(عليه|عليها|لازم|المفروض)$/.test(fold(after[0] ?? "")) && /^[يت]\p{L}{2,}/u.test(after[1] ?? "")) verbAt = i + 2;
   }
   if (verbAt < 0) return false;
   for (let k = 0; k < verbAt; k++) t.used[k] = true;
-  const w = parseWhen(t.text, { local: input.nowLocal });
+  const w = parseWhen(whenText, { local: input.nowLocal });
   markWhen(t, w);
   let title = titleOf(t, script, verbAt - (script === "english" ? 0 : 1)).replace(/^(to|ي|ت)\s+/i, "");
   if (!title) return false;
   title = title.slice(0, 60);
   const due = w.date ? `${w.date}T${w.clocks[0] ? clockStr(w.clocks[0]) : "09:00"}` : w.clocks.length ? resolveTimes(w, { local: input.nowLocal })[0] : undefined;
   out.app_actions.push({ kind: "assign_task", person: who.m.name, title, ...(due ? { due_at_local: due } : {}) });
+  if (second) out.app_actions.push({ kind: "assign_task", person: second.name, title, ...(due ? { due_at_local: due } : {}) });
   return true;
 }
+
+const CHORE_EN = /^(takes|sets|does|cleans|washes|walks|feeds|buys|gets|picks|brings|makes|tidies|empties|folds|waters|cooks|studies|irons|drops|pays|helps|clears|vacuums|sweeps|mops|packs|fixes|collects)$/i;
+/** Words that start like a verb but say how someone is ("تعبانه", "tayeb"), never a job. */
+const NOT_A_JOB = /^(تعبان|تعبانه|تمام|تحت|تاني|تلات|تلاته|يعني|يوم|يمكن|tayeb|tamam|ta3ban|ta3bana|tany|yom|ya3ni|yemken)$/;
 
 // ======================================================================================
 // Trackers
@@ -1437,7 +1552,9 @@ function moneyIntent(t: Toks, text: string, input: UnderstandInput, script: Scri
   const section = sectionFor(t, input, kind);
   const titleToks = tokenize(text);
   markWhen(titleToks, parseWhen(titleToks.text, { local: input.nowLocal }));
-  out.app_actions.push({ kind: "log_money", amount: n[0]!.value, money_kind: kind, ...(section ? { section } : {}) });
+  // What it was for, so the server can pick a section that means the same ("banzeen" → «بنزين»).
+  const what = text.replace(/[\d٠-٩]+(?:[.,][\d٠-٩]+)?/g, " ").replace(R(`${B}(?:sraft|srft|dfa3t|saraft|dafa3t|صرفت|دفعت|اشتريت|spent|paid|bought|on|for|ب|b|على|علي|el|ال|جنيه|egp)${E}`, "giu"), " ").replace(/\s+/g, " ").trim().slice(0, 40);
+  out.app_actions.push({ kind: "log_money", amount: n[0]!.value, money_kind: kind, ...(section ? { section } : {}), ...(!section && what ? { note: what } : {}) });
   return true;
 }
 
@@ -1558,7 +1675,9 @@ function memoryIntent(t: Toks, text: string, script: Script, out: Understood): b
 // ======================================================================================
 
 function listIntent(t: Toks, text: string, script: Script, out: Understood): boolean {
-  const trig = /(?:we're out of|we are out of|out of|we need|need to buy|buy|add to the list|محتاجين|محتاج|ناقصنا|ناقص|خلص|هات|اشتري|me7tageen|me7tag|na2esna|na2es|5eles|hat|eshtery)\s+(.+)$/iu.exec(text);
+  // "ضيف رز للطلبات", "add لبن to the list", "dif 3ads w roz lel list": add to the household list.
+  const added = /^(?:ضيف|ضيفي|زود|زودي|حط|حطي|add|put|dif|deef|zawed|7ot)\s+(.+?)\s+(?:لل|على ال|عال|في ال|ف ال|to the|to my|on the|in the|lel|3al|fel|fe el)\s*(?:قايمه|قائمه|ليسته|لسته|ليست|طلبات|list|shopping list|grocery list|el list)(?:\s+\S+)?$/iu.exec(fold(text).replace(/للقايمه|للقائمه|لليست|لليسته|للطلبات/u, (m) => `لل ${m.slice(2)}`));
+  const trig = added ? ([added[0], added[1]] as unknown as RegExpExecArray) : /(?:we're out of|we are out of|out of|we need|need to buy|buy|add to the list|محتاجين|محتاج|ناقصنا|ناقص|خلص|هات|اشتري|me7tageen|me7tag|na2esna|na2es|5eles|hat|eshtery)\s+(.+)$/iu.exec(text);
   if (!trig) return false;
   const rest = trig[1]!.trim();
   const words = rest.split(/\s+/);

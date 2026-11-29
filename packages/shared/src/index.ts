@@ -18,7 +18,7 @@ export * from "./lists";
 export * from "./gameya";
 export * from "./brief";
 export * from "./phone-brain";
-export { understand, isCrisis, addDays, addMinutes, fold, parseWhen, resolveTimes, type Understood, type UnderstandInput, type UnderstandItem } from "./understand";
+export { understand, severalRequests, isCrisis, addDays, addMinutes, fold, numberAt, parseWhen, resolveTimes, type Understood, type UnderstandInput, type UnderstandItem } from "./understand";
 export * from "./understand/clarify";
 export * from "./places";
 export * from "./links";
