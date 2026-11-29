@@ -6,6 +6,8 @@ import { useHeaderHeight } from "expo-router/react-navigation";
 import { useNetworkState } from "expo-network";
 import { AFTER_SHEET_MS, ChatInput, type ChatInputHandle } from "@/chat/ChatInput";
 import { dayLabel, opensDay } from "@/chat/days";
+import { CoachTip } from "@/chat/CoachTip";
+import { coachMessage } from "@/chat/coach-store";
 import { DueStrip } from "@/chat/DueStrip";
 import { createEntrance } from "@/chat/entrance";
 import { quickReplies } from "@/chat/plus";
@@ -16,8 +18,9 @@ import { isWriting } from "@/chat/writing";
 import { useChat } from "@/chat/useChat";
 import { forwardArrived, takeForward } from "@/forward/inbox";
 import type { LocalMessage } from "@/db/messages";
+import type { Tip } from "@fakkarni/shared";
 import { dateLocale, t } from "@/i18n";
-import { track } from "@/lib/analytics";
+import { track, trackNew } from "@/lib/analytics";
 import { getMe } from "@/lib/api";
 import { unlock } from "@/lib/unlock-store";
 import { useStreak } from "@/lib/streak-store";
@@ -89,6 +92,9 @@ export default function ChatScreen() {
   const { messages, loaded, typing, locked, send, writing } = useChat();
   // "عايز أتعود على القراية كل يوم" → offer a tracker with one tap (rules on the phone, no AI call).
   const [suggestion, setSuggestion] = useState<string | null>(null);
+  // A stronger way to say the last message (chat/coach.ts), shown once Zaki has answered it.
+  const [tip, setTip] = useState<Tip | null>(null);
+  const shownTip = useRef<Tip | null>(null);
   const list = useRef<FlatList<LocalMessage>>(null);
   // The list is inverted: offset 0 is the newest message.
   const toLatest = useCallback(() => list.current?.scrollToOffset({ offset: 0, animated: true }), []);
@@ -100,10 +106,22 @@ export default function ChatScreen() {
   }, []);
   const say = (text: string) => {
     const followUp = unlock.onUserMessage(text);
-    setSuggestion(suggestTracker(text));
+    const tracker = suggestTracker(text);
+    setSuggestion(tracker);
+    const next = tracker ? null : coachMessage(text, messages);
+    shownTip.current = next;
+    setTip(null);
     // Sent while reading older messages: back to where the new one lands.
     toLatest();
-    void send(text).then(followUp).catch(() => {});
+    void send(text)
+      .then(followUp)
+      .then(() => {
+        // Only if nothing newer was sent meanwhile.
+        if (!next || shownTip.current !== next) return;
+        setTip(next);
+        trackNew("coach_shown", { kind: next.kind });
+      })
+      .catch(() => {});
   };
   // A message from WhatsApp (shared to Zaki, or pasted): sent as soon as the chat is open. It is
   // already marked as forwarded; the rules that read the user's own words (trackers, tabs) skip it.
@@ -260,6 +278,19 @@ export default function ChatScreen() {
               />
               <IconButton name="close" label={t.ui.cancel} onPress={() => setSuggestion(null)} size={32} />
             </View>
+          ) : tip ? (
+            <CoachTip
+              tip={tip}
+              onUse={() => {
+                trackNew("coach_used", { kind: tip.kind });
+                setTip(null);
+                composer.current?.fill(tip.better);
+              }}
+              onClose={() => {
+                trackNew("coach_closed", { kind: tip.kind });
+                setTip(null);
+              }}
+            />
           ) : null}
           <QuickReplies
             options={keyboard && !fresh ? [] : chips}

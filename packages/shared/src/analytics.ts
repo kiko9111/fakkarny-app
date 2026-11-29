@@ -47,6 +47,10 @@ export const APP_EVENTS = [
   "chat_reply", // a chat reply arrived: props.total / props.think (ms), props.brain, props.ok, props.first (ms to its first words, when they came ahead)
   "forward_in", // something shared or pasted for Zaki: props.kind "chat" | "receipt" | "none", props.source "share" | "paste"
   "forward_sent", // the chat sent a forwarded message (props.chars: its length, rounded to 100)
+  "coach_shown", // a "say it stronger" tip under a reply (props.kind: coach.ts TipKind)
+  "coach_used", // its stronger message was put in the composer (props.kind)
+  "coach_closed", // the tip was closed (props.kind)
+  "coach_learned", // the user's own message used what a tip taught (props.kind)
 ] as const;
 export const AppEventName = z.enum(APP_EVENTS);
 export type AppEventName = z.infer<typeof AppEventName>;
