@@ -267,7 +267,7 @@ async function countIntent(
   prisma: PrismaClient,
   userId: string,
   messageId: string,
-  result: { replies: { kind: string; actionsJson?: unknown }[]; items: { type: string; sourceMessageId: string | null; remindAt: Date | null }[]; memories: unknown[] },
+  result: { replies: { kind: string; text?: string; actionsJson?: unknown }[]; items: { type: string; sourceMessageId: string | null; remindAt: Date | null }[]; memories: unknown[] },
 ) {
   const props: Record<string, number | string> = {};
   for (const i of result.items) {
@@ -281,5 +281,7 @@ async function countIntent(
   const kind = result.replies.find((r) => r.kind !== "chat")?.kind;
   if (kind) props.reply = kind;
   props.intent = Object.keys(props).length ? "act" : "talk";
+  // A turn that did nothing and ended in a question (for the follow-up rate on /admin; a flag, never words).
+  if (props.intent === "talk" && /[?؟]\s*\S{0,3}\s*$/u.test(result.replies.at(-1)?.text ?? "")) props.q = "1";
   await prisma.event.create({ data: { userId, name: "chat_intent", propsJson: props } });
 }

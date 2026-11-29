@@ -120,7 +120,7 @@ import { demoRequest } from "@/demo/server";
 import { replayReply } from "@/demo/replay";
 import { createScreenCache, eachValid } from "./screen-cache";
 import { createSavedReads } from "./saved-reads";
-import { cacheRefreshed, dataChanged } from "./signals";
+import { cacheRefreshed, dataChanged, refreshTimed } from "./signals";
 import { overlayDetail, overlayOverview } from "@/money/logic";
 import { guessCommentRemoved } from "@/circles/logic";
 
@@ -1141,18 +1141,30 @@ const ALL_RETRY_MS = 30 * 60_000;
  * offline or was told to slow down: nothing else would get through either); false when each
  * screen has to be loaded by itself (an older server, or the route failed).
  */
+/** The answer of GET /bootstrap: "same" (304), null (no such route), or every tab's JSON text. */
+function readAll(res: { status: number; text: string; etag: string | null }): "same" | null | Record<string, string> {
+  if (res.status === 304) return "same";
+  if (res.status === 404) return null;
+  if (res.status !== 200) throw new HttpError(res.status);
+  const body = JSON.parse(res.text) as { parts?: Record<string, string> };
+  if (!body.parts || typeof body.parts !== "object") throw new HttpError(502);
+  allTag = res.etag;
+  return body.parts;
+}
+
 export async function refreshAll(now = Date.now()): Promise<boolean> {
   if (isDemo || now < allMissingUntil) return false;
   try {
     const changed = await reads.all(async () => {
-      const res = await send("/bootstrap", allTag ? { headers: { "if-none-match": allTag } } : {});
-      if (res.status === 304) return "same";
-      if (res.status === 404) return null;
-      if (res.status !== 200) throw new HttpError(res.status);
-      const body = JSON.parse(res.text) as { parts?: Record<string, string> };
-      if (!body.parts || typeof body.parts !== "object") throw new HttpError(502);
-      allTag = res.etag;
-      return body.parts;
+      const started = Date.now();
+      let ok = false;
+      try {
+        const res = await send("/bootstrap", allTag ? { headers: { "if-none-match": allTag } } : {});
+        ok = res.status === 200 || res.status === 304;
+        return readAll(res);
+      } finally {
+        refreshTimed.emit({ ms: Date.now() - started, ok });
+      }
     }, parserFor);
     if (changed === null) {
       allMissingUntil = now + ALL_RETRY_MS;
