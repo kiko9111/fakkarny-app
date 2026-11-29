@@ -1,5 +1,5 @@
 import "./storage";
-import { track } from "./analytics";
+import { trackNew } from "./analytics";
 import { refreshTimed } from "./signals";
 import { readCrashedLast, wrapHandler, type FlagStore } from "./crash-watch-logic";
 
@@ -15,9 +15,9 @@ type ErrorUtilsLike = { getGlobalHandler(): (e: unknown, f?: boolean) => void; s
  * watches for fatal errors, and times every all-tabs refresh (`refresh_done` {ms, ok}).
  */
 export function startMeasures() {
-  refreshTimed.subscribe(({ ms, ok }) => track("refresh_done", { ms: Math.round(ms), ok }));
+  refreshTimed.subscribe(({ ms, ok }) => trackNew("refresh_done", { ms: Math.round(ms), ok }));
   try {
-    track("session_start", { crashed_last: readCrashedLast(store) });
+    trackNew("session_start", { crashed_last: readCrashedLast(store) });
     const eu = (globalThis as { ErrorUtils?: ErrorUtilsLike }).ErrorUtils;
     if (eu) eu.setGlobalHandler(wrapHandler(store, eu.getGlobalHandler()));
   } catch {

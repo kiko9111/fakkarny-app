@@ -1621,7 +1621,6 @@ Rules:
   - Evals: evals/flex3 (52 cases + 25-case holdout, written first; `npx tsx flex.ts --dir flex3 [--set holdout]`):
     51/52 (an English name for an Arabic template is not matched), holdout 23/25 first run → 25/25.
 
-<<<<<<< HEAD
 - Launch targets (2026-11-29, kareem's "weekly must-have" brief): apps/api/src/analytics/targets.ts
   computes every target from stored rows (definitions at the top of the file and on /admin; change
   them only with kareem): weekly active circles (2+ members each did a meaningful action in 7 days),
@@ -1632,7 +1631,7 @@ Rules:
   Full-app eval: evals/week (300-message holdout frozen by sha256 in evals/week.test.ts, 102 dev);
   `npx tsx week/run.ts --set dev|holdout` in evals. Baseline in docs/baseline.md, progress in
   docs/progress.md.
-=======
+
 - Prompt coach (2026-11-29, kareem: "after every input and output: how could I have asked Zaki
   better? Not only clearer, 100 times better results"). packages/shared/src/coach.ts (pure, no AI
   call): `coachTip` returns one stronger version of the user's message, their own words plus a
@@ -1647,7 +1646,6 @@ Rules:
   `trackNew` (own batches, so a server from before them drops only those). Evals: evals/coach
   (70 cases 70/70; holdout written first, 41/41 unseen), evals/coach.test.ts also checks every
   tip on the family sets.
->>>>>>> origin/main
 
 ## Milestones (PRD §8)
 - [x] M1 Skeleton: monorepo, Expo placeholder screens, Fastify /health, Prisma schema, shared zod types, vitest
