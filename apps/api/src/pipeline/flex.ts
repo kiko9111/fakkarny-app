@@ -231,6 +231,8 @@ function bill(a: Actions, input: FlexInput, spec: RepeatSpec): Actions | null {
   if (!nums.length) return null;
   const amount = nums[0]!.value;
   if (amount < 5) return null;
+  // "كل اتنين ٧ بالليل درس سليم": a small number with no money word is a time, not a bill.
+  if (amount <= 24 && !MONEY_HINT.test(fold(input.text))) return null;
   // What it is: the words before the amount, else the words after it up to the repeat.
   const words = input.text.replace(/[،,.!?؟]/g, " ").split(/\s+/).filter(Boolean);
   const at = words.findIndex((w) => fold(w).includes(String(amount)) || num(fold(w)) === amount);

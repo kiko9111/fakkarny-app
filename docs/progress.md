@@ -12,8 +12,9 @@ Phase 1, measure (no product changes). Started 2026-11-29 22:52Z.
 
 | Measure | Now | Target |
 |---|---|---|
-| evals/week holdout 300, phone mode (code decides) | 161/300 (53.7%) | ≥ 97% |
-| family set / old holdout, rule engine | 196/200 / 80/81 | 199/200 |
+| evals/week holdout 300, phone mode (code decides) | 161/300 (53.7%) → 192/300 (64.0%) on 2026-11-30 | ≥ 97% |
+| evals/week dev 102 | 64/102 → 85/102 | |
+| family set / old holdout, rule engine | 196/200 → 197/200 / 80/81 | 199/200 |
 | Cloud model, any set | not measured | ≥ 97% |
 | Follow-up questions | 27/300 turns (9.0%; 22 not needed) | < 10% |
 | AI reply live, first words / whole | 1.4–3.5 s / 2.7–4.9 s (US runner) | < 1 s / < 2 s p90 |
@@ -29,6 +30,11 @@ Phase 1, measure (no product changes). Started 2026-11-29 22:52Z.
 - evals/week: 300-message holdout frozen (sha256 in evals/week.test.ts), 102-message dev set,
   and evals/week/run.ts, which scores every feature through the real app.
 - Fixed a test whose fixed date passed (circles referral Pro).
+
+- 2026-11-30 (kareem: "whatever needs me you do it"): /admin measures merged (#101) and deployed;
+  understanding pass (several asks in one message, name-first jobs, money sections by meaning and
+  bare amounts, doses marked from chat, list adds, the "السعه" typo): holdout 161 → 192/300,
+  follow-ups 27 → 26/300, honest 300/300; no older eval set went down.
 
 ## In progress
 

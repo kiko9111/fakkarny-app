@@ -1647,6 +1647,14 @@ Rules:
   (70 cases 70/70; holdout written first, 41/41 unseen), evals/coach.test.ts also checks every
   tip on the family sets.
 
+- Understanding pass (2026-11-30, same brief): `looseSplit` (understand/index.ts) splits a message at
+  commas and "and / و" only when every piece does something and the pieces do more than the whole
+  (same thing twice, tracker messages, payback clauses and day lists stay whole); `severalRequests`
+  makes the one-thing shortcuts in conversation.ts step aside. Name-first jobs ("ليلى تنام ٩",
+  "Selim takes the trash") in `implicitTask` need a time, two people or a chore verb. Money: sections
+  by meaning (`categoryOf`, money/rules.ts) and bare "بنزين ٤٠٠". Doses from chat: care/chat.ts
+  `careFastPath` ("بابا خد الأملور"). evals/week holdout 161 → 192/300.
+
 ## Milestones (PRD §8)
 - [x] M1 Skeleton: monorepo, Expo placeholder screens, Fastify /health, Prisma schema, shared zod types, vitest
 - [x] M2 Capture and local storage: chat UI, SQLite, outbox sync, POST/GET /messages
