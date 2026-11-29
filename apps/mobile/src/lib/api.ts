@@ -2,6 +2,8 @@ import Constants from "expo-constants";
 import {
   CareMed,
   Rotation,
+  Template,
+  ViewAnswer,
   CareMedResponse,
   CareHistoryResponse,
   type CareDay,
@@ -1084,6 +1086,26 @@ export async function rotationAction(id: string, action: "stop" | "skip"): Promi
   saved("/rotations", parseRotations, (old) => ({ rotations: action === "stop" ? old.filter((x) => x.id !== id) : old.map((x) => (x.id === id && r.success ? r.data : x)) }));
 }
 
+// Views pinned on Today and saved templates (2026-11-28): both made from the chat.
+const parseViews = (raw: unknown): ViewAnswer[] => eachValid(ViewAnswer.safeParse, (raw as { views?: unknown } | null)?.views);
+export async function listViews(): Promise<ViewAnswer[]> {
+  return cachedGet("/views", parseViews);
+}
+export const peekViews = (): ViewAnswer[] | null => peek("/views", parseViews);
+export async function unpinView(id: string): Promise<void> {
+  saved("/views", parseViews, (old) => ({ views: old.filter((v) => v.id !== id) }));
+  await request(`/views/${id}`, { method: "DELETE" });
+}
+const parseTemplates = (raw: unknown): Template[] => eachValid(Template.safeParse, (raw as { templates?: unknown } | null)?.templates);
+export async function listTemplates(): Promise<Template[]> {
+  return cachedGet("/templates", parseTemplates);
+}
+export const peekTemplates = (): Template[] | null => peek("/templates", parseTemplates);
+export async function deleteTemplate(id: string): Promise<void> {
+  saved("/templates", parseTemplates, (old) => ({ templates: old.filter((x) => x.id !== id) }));
+  await request(`/templates/${id}`, { method: "DELETE" });
+}
+
 // Every tab in one answer (GET /bootstrap, servers from 2026-11-26). The server runs each screen's
 // own GET as this caller and returns their texts together; each is checked with its screen's
 // parser here, exactly like a single answer, before it replaces a saved copy.
@@ -1101,6 +1123,8 @@ const PARSERS: [RegExp, (raw: unknown) => unknown][] = [
   [/^\/gameyas$/, parseGameyas],
   [/^\/care$/, parseCare],
   [/^\/rotations$/, parseRotations],
+  [/^\/views$/, parseViews],
+  [/^\/templates$/, parseTemplates],
   [/^\/circles\/[^/]+$/, parseCircle],
   [/^\/circles\/[^/]+\/feed$/, parseFeed],
   [/^\/circles\/[^/]+\/trackers$/, parseShared],

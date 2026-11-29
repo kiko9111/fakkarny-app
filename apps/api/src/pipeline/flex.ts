@@ -1,6 +1,11 @@
 import {
   findDetails,
   fold,
+  parseTemplateSave,
+  parseTemplateUse,
+  parseView,
+  parseWhen,
+  resolveTimes,
   parseRotation,
   isPlainInterval,
   localOf,
@@ -48,6 +53,8 @@ export interface FlexInput {
   /** The user's working days (Egypt Sun–Thu). */
   workdays?: number[];
   lang?: "ar" | "en";
+  /** The user's saved templates (step 3). */
+  templates?: { name: string; items: string[] }[];
 }
 
 // ---------- names across scripts ----------
@@ -391,7 +398,46 @@ function titleOf(text: string): string {
 export function flexActions<A extends Actions>(actions: A, input: FlexInput): A {
   const turns = rotation(actions, input);
   if (turns) return turns as A;
+  const tpl = template(actions, input);
+  if (tpl) return tpl as A;
+  const shown = view(actions, input);
+  if (shown) return shown as A;
   return withDetails(moneyAndRepeat(actions, input), input) as A;
+}
+
+// ---------- step 3: templates and views ----------
+
+const KEEP_OTHER = (a: AppAction) => !["assign_task", "list_add", "ask_circle", "create_tracker", "log_money", "daftar_add", "create_section"].includes(a.kind);
+
+/** "اعمل قالب لشنطة المدرسة: كراسات، أقلام" saves; "استخدم قالب شنطة المدرسة بكرة 7" makes its things as tasks. */
+function template(a: Actions, input: FlexInput): Actions | null {
+  const save = parseTemplateSave(input.text);
+  if (save) {
+    return { ...a, ask: null, create_items: [], update_items: [], app_actions: [...(a.app_actions ?? []).filter(KEEP_OTHER), { kind: "save_template", name: save.name.slice(0, 60), things: save.items.map((i) => i.slice(0, 80)).slice(0, 30) }] };
+  }
+  const noAl = (n: string) => n.replace(/(^|\s)ال(?=[؀-ۿ]{3,})/g, "$1");
+  const use = parseTemplateUse(input.text, input.templates ?? [], (t, n) => mentions(t, n) || mentions(t, noAl(n)));
+  if (!use) return null;
+  const w0 = parseWhen(fold(input.text), { local: input.nowLocal });
+  // A checklist is got ready ahead: a bare 1–7 ("بكرة 7") is the morning one, unlike a reminder's.
+  const w = { ...w0, clocks: w0.clocks.map((c) => (c.explicit !== true && c.h >= 13 && c.h <= 19 ? { ...c, h: c.h - 12 } : c)) };
+  const at = resolveTimes(w, { local: input.nowLocal })[0] ?? (w.date ? `${w.date}T09:00` : null);
+  const exact = Boolean(resolveTimes(w, { local: input.nowLocal })[0]);
+  const items: CreateItemAction[] = use.template.items.slice(0, 20).map((title, n) => ({
+    type: "task",
+    title: title.slice(0, 120),
+    ...(at ? { due_at_local: at } : {}),
+    // One reminder for the whole checklist, on its first thing, only when a time was said.
+    ...(n === 0 && exact && at ? { remind_at_local: at } : {}),
+  }));
+  return { ...a, ask: null, create_items: items, update_items: [], app_actions: [...(a.app_actions ?? []).filter(KEEP_OTHER), { kind: "use_template", name: use.template.name.slice(0, 60) }] };
+}
+
+/** "وريني مصاريف الأكل الشهر ده", "pin what Ahmed owes me": a view, answered by code; nothing is saved. */
+function view(a: Actions, input: FlexInput): Actions | null {
+  const found = parseView(input.text);
+  if (!found) return null;
+  return { ...a, ask: null, create_items: [], update_items: [], app_actions: [...(a.app_actions ?? []).filter((x) => x.kind === "open_screen" ? false : KEEP_OTHER(x)), { kind: found.pin ? "pin_view" : "show_view", view: found.view }] };
 }
 
 // ---------- step 2: rotating chores and details ----------

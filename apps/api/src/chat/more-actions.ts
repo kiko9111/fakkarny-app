@@ -1,3 +1,5 @@
+import { answerView } from "../views/answer";
+import { pinView, saveTemplate } from "../views/store";
 import { CheckinKind, currencyOf, describeRule, isRamadanSeason, MAX_SPLIT_PEOPLE, parseInstapayLink, SplitInput, type AppAction } from "@fakkarni/shared";
 import { Prisma, type PrismaClient, type User } from "../generated/prisma/client";
 import { askCheckin, inviteToIftar, postCheckin, removeMember } from "../circles/ops";
@@ -82,6 +84,23 @@ export async function runMore(ctx: Ctx, a: AppAction): Promise<One> {
       const entry = await createEntry(ctx.prisma, ctx.user, plan.payload, ctx.now);
       return { card: card(lang, a.kind, "done", LABEL.daftarMade(lang, entry.otherName, a.amount, dir, false), `/daftar/${entry.code}`, undefined, { kind: "daftar_entry", entryId: entry.id }) };
     }
+    case "show_view":
+    case "pin_view": {
+      // Normally answered by the views fast path (views/chat.ts); here when the flex step found one after the model.
+      if (!a.view) return fail(LABEL.failed(lang));
+      const res = await answerView(ctx.prisma, ctx.user, a.view, ctx.now, lang === "english" ? "en" : "ar");
+      if (a.kind === "show_view") return { card: card(lang, a.kind, "done", `${res.label}: ${res.value}`, res.route) };
+      const { pinned, added } = await pinView(ctx.prisma, ctx.user.id, a.view);
+      return { card: card(lang, a.kind, "done", `${res.label}: ${res.value}`, "/today", undefined, added ? { kind: "unpin_view", viewId: pinned.id } : undefined) };
+    }
+    case "save_template": {
+      if (!a.name || !a.things?.length) return fail(LABEL.failed(lang));
+      const { template, previous } = await saveTemplate(ctx.prisma, ctx.user.id, a.name, a.things);
+      return { card: card(lang, a.kind, "done", lang === "english" ? `Template «${template.name}» · ${a.things.length}` : `قالب «${template.name}» · ${a.things.length}`, "/upcoming", undefined, { kind: "template", templateId: template.id, previous }) };
+    }
+    case "use_template":
+      // The plans were made by the turn itself (flex step); nothing more to do.
+      return { card: card(lang, a.kind, "done", lang === "english" ? `«${a.name ?? ""}» on your plans` : `«${a.name ?? ""}» في مواعيدك`, "/upcoming") };
     case "rotate_chore": {
       // A chore that goes round between people: the names resolve to members of one circle where
       // they can; it reaches them, so it waits for the user's OK.

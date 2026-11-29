@@ -75,7 +75,11 @@ export type UndoPayload =
   | { kind: "list_items"; listId: string; itemIds: string[] }
   | { kind: "list_undone"; listId: string; itemIds: string[] }
   /** What a forwarded message saved: Undo cancels those plans (only ones still open). */
-  | { kind: "items_cancel"; itemIds: string[] };
+  | { kind: "items_cancel"; itemIds: string[] }
+  /** A view pinned on Today from the chat: Undo takes it off. */
+  | { kind: "unpin_view"; viewId: string }
+  /** A template saved from the chat: Undo deletes it, or puts back the things it had. */
+  | { kind: "template"; templateId: string; previous: string[] | null };
 
 /** Cards for the wire, without the server-only fields. Tolerates anything stored (old rows: null). */
 export function wireActions(json: unknown): ChatAction[] {

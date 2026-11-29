@@ -1604,6 +1604,23 @@ Rules:
   - Evals: evals/flex2 (74 cases + 40-case holdout, written first; `npx tsx flex.ts --dir flex2 [--set
     holdout]`): 18.9% → 74/74, holdout 25.0% → 39/40 unseen → 40/40.
 
+  Step 3, views in words and templates:
+  - Views (packages/shared/src/views.ts `parseView`): spending (section, period), debts with a person, plans
+    (today / tomorrow / week / month), tasks (given to a person, or waiting for me), the household list; a
+    number in the message means a record, not a question. Answered by code from the user's rows
+    (apps/api/src/views/answer.ts `answerView`, also used by GET /views), never by the model. "ثبتلي … على
+    النهارده" / "pin …" pins it (users.pinned_views, ≤ 4, the oldest goes; Undo `unpin_view`); Today shows the
+    pinned answers as tiles (Open / Unpin).
+  - Templates (`parseTemplateSave` / `parseTemplateUse`, table templates, unique name per user): "اعمل قالب
+    لشنطة المدرسة: كراسات، أقلام" saves (Undo `template`); "استخدم قالب شنطة المدرسة بكرة 7" makes its things
+    as tasks with one reminder on the first (a bare 1–7 is the morning here: a checklist is got ready ahead).
+    The user's templates are loaded only when the message could use one (`mayUseTemplate`). Plans lists them.
+  - Both are conversation step 1a⁗′ (apps/api/src/views/chat.ts, no AI call, both brains), running the same
+    flexActions the eval runs. GET /views and /templates are in /bootstrap, PARSERS and prefetchAll; /me/export
+    has templates and pinned_views; migration views_templates.
+  - Evals: evals/flex3 (52 cases + 25-case holdout, written first; `npx tsx flex.ts --dir flex3 [--set holdout]`):
+    51/52 (an English name for an Arabic template is not matched), holdout 23/25 first run → 25/25.
+
 ## Milestones (PRD §8)
 - [x] M1 Skeleton: monorepo, Expo placeholder screens, Fastify /health, Prisma schema, shared zod types, vitest
 - [x] M2 Capture and local storage: chat UI, SQLite, outbox sync, POST/GET /messages
