@@ -68,13 +68,18 @@ export const AskSlot = z.enum(["time", "amount", "person", "confirm", "what"]);
 
 /** One thing the core-loop set (evals/family) expects, scored per field by family-score.ts. */
 export const ExpectedAct = z.object({
-  act: z.enum(["debt_owed_to_me", "debt_i_owe", "settle", "assign", "nudge", "remind", "money", "split"]),
+  act: z.enum([
+    "debt_owed_to_me", "debt_i_owe", "settle", "assign", "nudge", "remind", "money", "split",
+    // evals/week: the rest of a family's week (scored by the pipeline-level runner).
+    "pay_part", "instalment", "bill", "budget", "move", "done", "rotation", "list_add", "list_done", "trip", "trip_end",
+    "tracker_log", "gameya_pay", "dose_taken", "med_add", "homework", "answer", "news", "checkin", "pin",
+  ]),
   amount: z.number().optional(),
   /** The person (or the book / circle for money and split): any of these substrings. */
   person_any: z.array(z.string()).optional(),
   /** split: each of these among the people. */
   people_all: z.array(z.string()).optional(),
-  /** assign: any of these in the task title. */
+  /** assign: any of these in the task title; list / tracker / dose: in the thing; answer: the topic. */
   what_any: z.array(z.string()).optional(),
   due: LocalMinute.optional(),
   due_date: z.union([LocalDate, z.array(LocalDate)]).optional(),

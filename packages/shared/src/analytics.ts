@@ -47,6 +47,8 @@ export const APP_EVENTS = [
   "chat_reply", // a chat reply arrived: props.total / props.think (ms), props.brain, props.ok, props.first (ms to its first words, when they came ahead)
   "forward_in", // something shared or pasted for Zaki: props.kind "chat" | "receipt" | "none", props.source "share" | "paste"
   "forward_sent", // the chat sent a forwarded message (props.chars: its length, rounded to 100)
+  "session_start", // the app started: props.crashed_last (the run before ended in a fatal JavaScript error)
+  "refresh_done", // every tab's data was brought in one request: props.ms, props.ok (false: failed or offline)
   "coach_shown", // a "say it stronger" tip under a reply (props.kind: coach.ts TipKind)
   "coach_used", // its stronger message was put in the composer (props.kind)
   "coach_closed", // the tip was closed (props.kind)

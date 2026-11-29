@@ -9,6 +9,7 @@ import { track } from "@/lib/analytics";
 import { routePattern } from "@/lib/analytics-queue";
 import { isDemo } from "@/lib/demo";
 import { initSentry } from "@/lib/sentry";
+import { startMeasures } from "@/lib/measures";
 import { startSync } from "@/sync";
 // Defines the place reminders' geofence task as the bundle loads (also when the system starts the app only for it).
 import "@/places/fire";
@@ -18,6 +19,8 @@ import { Backdrop, FeedbackHost, fonts, GlassHeader, glassBar, palette, Text, wi
 import { appFonts } from "@/ui/fonts";
 
 initSentry();
+// Crash-free sessions and refresh times on /admin: after Sentry, so its handler still runs.
+if (!isDemo) startMeasures();
 
 // See-through navigation, so the colour mesh behind the app shows on every screen.
 const navTheme = {

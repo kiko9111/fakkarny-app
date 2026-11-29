@@ -20,3 +20,6 @@ export const cacheRefreshed = createEmitter<void>();
  * right when it is opened. Nothing goes to the server because of it.
  */
 export const itemsChanged = createEmitter<void>();
+
+/** Fired after every all-tabs refresh that went to the server: how long it took and whether it worked (for /admin). */
+export const refreshTimed = createEmitter<{ ms: number; ok: boolean }>();

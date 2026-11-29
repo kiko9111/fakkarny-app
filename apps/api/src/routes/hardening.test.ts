@@ -39,7 +39,9 @@ describe.skipIf(!hasTestDb)("hardening (M7)", () => {
     const page = await app.inject({ method: "GET", url: "/admin", headers: { authorization: basic("s3cret-admin") } });
     expect(page.statusCode).toBe(200);
     expect(page.body).not.toContain("secret diary");
-    const stats = (await app.inject({ method: "GET", url: "/admin/stats", headers: { authorization: basic("s3cret-admin") } })).json();
+    expect(page.body).toContain("Launch targets");
+    const stats = (await app.inject({ method: "GET", url: "/admin/stats?since=2026-11-01", headers: { authorization: basic("s3cret-admin") } })).json();
+    expect(stats.targets.cohort.since).toBe("2026-11-01");
     expect(stats.users.total).toBe(1);
     expect(stats.ai_cost_30d.total_usd).toBeCloseTo(0.002);
     expect(JSON.stringify(stats)).not.toContain("secret diary");
