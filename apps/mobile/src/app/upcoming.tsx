@@ -1,11 +1,11 @@
 import { useCallback, useLayoutEffect, useState } from "react";
-import { describeRule, type Item, type Rotation } from "@fakkarni/shared";
+import { describeRule, type Item, type Rotation, type Template } from "@fakkarni/shared";
 import { Pressable, StyleSheet, View } from "react-native";
 import { router, useNavigation } from "expo-router";
 import { listUpcoming } from "@/db/items";
-import { language, t } from "@/i18n";
+import { language, listComma, t } from "@/i18n";
 import { fill } from "@/circles/logic";
-import { listRotations, peekRotations, rotationAction } from "@/lib/api";
+import { deleteTemplate, listRotations, listTemplates, peekRotations, peekTemplates, rotationAction } from "@/lib/api";
 import { useLive } from "@/lib/live";
 import { groupUpcoming } from "@/lib/group";
 import { useItems } from "@/lib/useItems";
@@ -38,6 +38,14 @@ export default function UpcomingScreen() {
       { label: t.daftar.no, style: "cancel" },
     ]);
   };
+  // Checklists saved in the chat ("اعمل قالب …"); used by saying «استخدم …».
+  const [templates, setTemplates] = useState<Template[]>(() => peekTemplates() ?? []);
+  useLive(useCallback(async () => setTemplates(await listTemplates()), []));
+  const onTemplate = (x: Template) => () =>
+    ask(x.name, x.items.join(listComma), [
+      { label: t.lay.today.templateDelete, style: "destructive", onPress: () => void deleteTemplate(x.id).then(() => setTemplates(peekTemplates() ?? [])).catch(() => notify(t.daftar.failed, "error")) },
+      { label: t.daftar.no, style: "cancel" },
+    ]);
   const now = new Date();
   const groups = groupUpcoming(items, now);
   const done = (i: Item) => () => {
@@ -71,7 +79,21 @@ export default function UpcomingScreen() {
           })}
         </Rows>,
       ] : null}
-      {read && groups.length === 0 && !turns.length ? <IntroPanel title={t.lay.today.noPlans} action={t.lay.today.emptyAction} onAction={remind} say={t.lay.today.emptySay} /> : null}
+      {templates.length ? [
+        <SectionHeader key="templates" title={t.lay.today.templates} />,
+        <Rows key="templates:rows">
+          {templates.map((x) => (
+            <Pressable key={x.id} onPress={onTemplate(x)} accessibilityRole="button" style={styles.turn}>
+              <Icon name="list" size={20} color={palette.inkSoft} />
+              <View style={styles.flex}>
+                <Text variant="bodyStrong" numberOfLines={1}>{x.name}</Text>
+                <Text variant="small" color={palette.inkSoft} numberOfLines={1}>{fill(t.lay.today.templateLine, { n: x.items.length, name: x.name })}</Text>
+              </View>
+            </Pressable>
+          ))}
+        </Rows>,
+      ] : null}
+      {read && groups.length === 0 && !turns.length && !templates.length ? <IntroPanel title={t.lay.today.noPlans} action={t.lay.today.emptyAction} onAction={remind} say={t.lay.today.emptySay} /> : null}
       {groups.map((g) => [
         <SectionHeader key={g.bucket} title={t.upcoming[g.bucket]} />,
         <Rows key={`${g.bucket}:rows`}>

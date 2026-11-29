@@ -149,6 +149,8 @@ model User {
   /// Daily news brief (shared/brief.ts): topic names ([] = off) and local "HH:MM".
   briefTopics        String[]        @default([]) @map("brief_topics")
   briefTime          String?         @map("brief_time")
+  /// Views pinned on Today ("every feature fully flexible" step 3): [{id, subject, period, person, section}].
+  pinnedViews        Json?           @map("pinned_views")
   /// A city id from packages/shared/src/local.ts (never an exact spot); null until picked.
   /// Sets currency, prayer times, holidays and the helpline country.
   city               String?
@@ -187,6 +189,7 @@ model User {
   careMedsMade    CareMed[]          @relation("CareMedMaker")
   careMedsFor     CareMed[]          @relation("CareMedPerson")
   rotations       Rotation[]
+  templates       Template[]
   careDosesMarked CareDose[]         @relation("CareDoseMarker")
   trackers        Tracker[]
   moneySections   MoneySection[]
@@ -980,4 +983,20 @@ model Rotation {
   @@index([circleId])
   @@index([active, nextAt])
   @@map("rotations")
+}
+
+/// Named checklists the user saved from the chat ("اعمل قالب لشنطة المدرسة: كراسات، أقلام"); using one makes its things as plans.
+model Template {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  name      String
+  items     Json
+  uses      Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, name])
+  @@map("templates")
 }

@@ -126,4 +126,43 @@ describe.skipIf(!hasTestDb)("flex step in the conversation", () => {
     const list = await app.inject({ method: "GET", url: "/rotations", headers });
     expect(list.json().rotations[0]).toMatchObject({ title: "الغسيل", turn: 1, mine: true });
   });
+
+  it("step 3: a view in words is answered by code, and a pinned one shows in GET /views", async () => {
+    const app = buildApp({ logger: false }, { prisma, now: () => now, pipeline: createConversationPipeline({ model: model([]) }) });
+    await app.inject({ method: "POST", url: "/messages", headers, payload: phone("سلفت أحمد 2000") });
+    const res = await app.inject({ method: "POST", url: "/messages", headers, payload: phone("أحمد عليه كام؟") });
+    const body = PostMessageResponse.parse(res.json());
+    expect(body.items).toHaveLength(0);
+    expect(body.replies[0]!.text).toContain("2,000");
+    // Cloud mode too: the model is never called (its queue is empty).
+    const cloud = buildApp({ logger: false }, { prisma, now: () => now, pipeline: createConversationPipeline({ model: model([]) }) });
+    const pin = await cloud.inject({ method: "POST", url: "/messages", headers, payload: { client_id: randomUUID(), text: "ثبتلي اللي على أحمد", created_at: now.toISOString(), timezone: "Africa/Cairo" } });
+    const pinned = PostMessageResponse.parse(pin.json());
+    const c = pinned.replies.flatMap((r) => r.actions ?? []).find((a) => a.kind === "pin_view");
+    expect(c).toMatchObject({ status: "done", undoable: true });
+    const views = (await app.inject({ method: "GET", url: "/views", headers })).json().views;
+    expect(views).toHaveLength(1);
+    expect(views[0]).toMatchObject({ view: { subject: "debts" }, route: "/money?part=people" });
+    expect(views[0].value).toContain("2,000");
+    // Undo takes it off Today.
+    const undo = await app.inject({ method: "POST", url: `/messages/${pinned.replies.at(-1)!.id}/actions/${c!.id}`, headers, payload: { undo: true } });
+    expect(undo.statusCode).toBe(200);
+    expect((await app.inject({ method: "GET", url: "/views", headers })).json().views).toHaveLength(0);
+  });
+
+  it("step 3: a template is saved from one message and used by another", async () => {
+    const app = buildApp({ logger: false }, { prisma, now: () => now, pipeline: createConversationPipeline({ model: model([]) }) });
+    const save = await app.inject({ method: "POST", url: "/messages", headers, payload: phone("اعمل قالب لشنطة المدرسة: كراسات، أقلام، سندوتش، مية") });
+    expect(save.statusCode).toBe(201);
+    expect(await prisma.item.count()).toBe(0);
+    const list = (await app.inject({ method: "GET", url: "/templates", headers })).json().templates;
+    expect(list[0]).toMatchObject({ name: "شنطة المدرسة", items: ["كراسات", "أقلام", "سندوتش", "مية"] });
+    const use = await app.inject({ method: "POST", url: "/messages", headers, payload: phone("استخدم قالب شنطة المدرسة بكرة الساعة 7") });
+    const body = PostMessageResponse.parse(use.json());
+    expect(body.items.map((i) => i.title)).toEqual(["كراسات", "أقلام", "سندوتش", "مية"]);
+    // 07:00 Cairo on Friday 20 Nov; one reminder for the whole checklist.
+    expect(body.items[0]!.remind_at).toBe("2026-11-20T05:00:00.000Z");
+    expect(body.items.filter((i) => i.remind_at)).toHaveLength(1);
+  });
 });
+

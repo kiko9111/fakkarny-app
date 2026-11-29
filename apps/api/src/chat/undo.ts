@@ -1,3 +1,4 @@
+import { unpinView } from "../views/store";
 import { Prisma, type PrismaClient, type User } from "../generated/prisma/client";
 import { cancelEntry } from "../daftar/store";
 import { visibleTo } from "../money/store";
@@ -97,6 +98,12 @@ export async function undoCard(prisma: PrismaClient, user: User, c: StoredCard, 
         const r = await prisma.item.updateMany({ where: { id: u.itemId, userId: user.id }, data: { status: u.status } });
         return r.count > 0;
       }
+      case "unpin_view":
+        return unpinView(prisma, user.id, u.viewId);
+      case "template":
+        return u.previous
+          ? (await prisma.template.updateMany({ where: { id: u.templateId, userId: user.id }, data: { items: u.previous } })).count > 0
+          : (await prisma.template.deleteMany({ where: { id: u.templateId, userId: user.id } })).count > 0;
       case "items_cancel":
         return (await prisma.item.updateMany({ where: { id: { in: u.itemIds }, userId: user.id, status: "open" }, data: { status: "cancelled" } })).count > 0;
       case "list_items":

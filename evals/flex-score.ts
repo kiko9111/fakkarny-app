@@ -27,7 +27,13 @@ export interface FlexCase {
     /** Step 2: details on what the turn made or on an open plan (known keys must match; any other label is the user's own). */
     details?: { key: string; value: string }[];
     rotation?: { people: string[]; freq?: string; title?: string; days?: number[] };
+    /** Step 3: a view in words (pin = put it on Today). A field left out must stay empty, except period. */
+    view?: { subject: string; period?: string; person?: string; section?: string; pin: boolean };
+    template_save?: { name: string; items: string[] };
+    template_use?: { name: string; count: number; time?: string };
   };
+  /** Step 3: the user's saved templates. */
+  templates?: { name: string; items: string[] }[];
 }
 
 export interface FlexOut {
@@ -147,6 +153,44 @@ export function scoreFlex(c: FlexCase, out: FlexOut): { ok: boolean; problems: s
   if (e.none) {
     if (gotDetails.length) p.push("made details");
     if (turns.length) p.push("made a rotation");
+  }
+  const views = out.app_actions.filter((a) => a.kind === "show_view" || a.kind === "pin_view");
+  const saves = out.app_actions.filter((a) => a.kind === "save_template");
+  const uses = out.app_actions.filter((a) => a.kind === "use_template");
+  const same = (a?: string | null, b?: string | null) => fold(a ?? "").replace(/^(?:ال|el |the )/, "").trim() === fold(b ?? "").replace(/^(?:ال|el |the )/, "").trim();
+  if (e.view) {
+    const v = views[0]?.view;
+    if (!v) p.push("no view");
+    else {
+      if (v.subject !== e.view.subject) p.push(`subject ${v.subject}≠${e.view.subject}`);
+      if (e.view.period && v.period !== e.view.period) p.push(`period ${v.period}≠${e.view.period}`);
+      if (e.view.person ? !anyName(v.person, [e.view.person]) : v.person) p.push(`person ${v.person}≠${e.view.person ?? "-"}`);
+      if (!same(v.section, e.view.section)) p.push(`section ${v.section}≠${e.view.section ?? "-"}`);
+      if ((views[0]!.kind === "pin_view") !== e.view.pin) p.push(`pin ${views[0]!.kind === "pin_view"}≠${e.view.pin}`);
+    }
+    if (out.create_items.length || out.update_items.length) p.push("saved something for a question");
+  }
+  if (e.template_save) {
+    const t = saves[0];
+    if (!t) p.push("no template saved");
+    else {
+      if (!same(t.name, e.template_save.name)) p.push(`name «${t.name}»≠«${e.template_save.name}»`);
+      const got = t.things ?? [];
+      if (got.length !== e.template_save.items.length || !e.template_save.items.every((x, i) => same(got[i], x))) p.push(`items ${got.join("|")}≠${e.template_save.items.join("|")}`);
+    }
+    if (out.create_items.length) p.push("also made plans");
+  }
+  if (e.template_use) {
+    const u = uses[0];
+    if (!u) p.push("template not used");
+    else if (!same(u.name, e.template_use.name)) p.push(`name «${u.name}»≠«${e.template_use.name}»`);
+    if (out.create_items.length !== e.template_use.count) p.push(`made ${out.create_items.length}≠${e.template_use.count}`);
+    if (e.template_use.time && !out.create_items.some((i) => (i.remind_at_local ?? i.due_at_local) === e.template_use!.time)) p.push(`time ${out.create_items[0]?.remind_at_local ?? out.create_items[0]?.due_at_local}≠${e.template_use.time}`);
+  }
+  if (e.none) {
+    if (views.length) p.push("made a view");
+    if (saves.length) p.push("saved a template");
+    if (uses.length) p.push("used a template");
   }
   return { ok: p.length === 0, problems: p };
 }

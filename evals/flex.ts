@@ -24,7 +24,7 @@ export function loadFlex(set: string, dir = "flex"): FlexCase[] {
 export function runFlex(cases: FlexCase[]) {
   return cases.map((c) => {
     const u = understand({ text: c.message, nowLocal: c.now, openItems: (c.open_items ?? []).map((o) => ({ ...o, type: o.type as "debt" })) });
-    const out = process.argv.includes("--no-flex") ? { create_items: u.create_items, update_items: u.update_items, app_actions: u.app_actions } : flexActions({ create_items: u.create_items, update_items: u.update_items, app_actions: u.app_actions }, { text: c.message, nowLocal: c.now, openItems: c.open_items ?? [] });
+    const out = process.argv.includes("--no-flex") ? { create_items: u.create_items, update_items: u.update_items, app_actions: u.app_actions } : flexActions({ create_items: u.create_items, update_items: u.update_items, app_actions: u.app_actions }, { text: c.message, nowLocal: c.now, openItems: c.open_items ?? [], templates: c.templates });
     return { c, out, ...scoreFlex(c, { create_items: out.create_items, update_items: out.update_items, app_actions: out.app_actions ?? [] }) };
   });
 }

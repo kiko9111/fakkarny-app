@@ -18,6 +18,7 @@ import { moneyFastPath } from "../money/store";
 import { addToList, listFastPath } from "../lists/chat";
 import { gameyaFastPath } from "../gameya/chat";
 import { briefFastPath } from "../brief/chat";
+import { viewsFastPath } from "../views/chat";
 import { isPlainYes, pendingStatus, statusDoneReply } from "../proactive/status";
 import type { MessagePipeline } from "./types";
 import { answerCard, attachCards, debtCards, runAppActions } from "../chat/actions";
@@ -182,6 +183,17 @@ export function createConversationPipeline(deps: { model: FriendModel; log?: Fas
       return withCards(prisma, await applyActions(prisma, { user, message, replies: [briefed.text], response: EMPTY_ACTIONS, now }), briefed.cards);
     }
 
+    // 1a⁗′. Views in words and templates by rules (views/chat.ts): "وريني مصاريف الأكل الشهر ده",
+    // "pin what Ahmed owes me", "اعمل قالب لشنطة المدرسة: …", "استخدم قالب شنطة المدرسة بكرة 7". No AI call.
+    const viewed = crisisKeyword || forwarded ? null : await viewsFastPath(prisma, user, message.text, toLocalIso(now, user.timezone).slice(0, 16), script, now).catch((err) => {
+      log?.warn({ err }, "views fast path failed");
+      return null;
+    });
+    if (viewed) {
+      counted(prisma, user.id, "reply_fast_path", { view: true });
+      return withCards(prisma, await applyActions(prisma, { user, message, replies: [viewed.text], response: { ...EMPTY_ACTIONS, create_items: viewed.create_items }, now }), viewed.cards);
+    }
+
     // 1b. Free AI allowance. Rule-answered messages above don't count. Distress is never
     // blocked (the model must see it, to answer with care and flag a crisis), and reminder
     // work (asking for one, Done / Later) stays free up to a daily guard.
@@ -240,6 +252,8 @@ export function createConversationPipeline(deps: { model: FriendModel; log?: Fas
       const read = understand(understandInput(ctx, forwarded ? fwd.body : message.text));
       // Repeat rules, part payback, instalments and bills (pipeline/flex.ts), as the eval runs it.
       const flexed = crisisKeyword || forwarded || read.crisis ? read : { ...read, ...flexActions({ create_items: read.create_items, update_items: read.update_items, app_actions: read.app_actions, ask: read.ask }, flexInputOf(ctx, message.text, nowLocal, user, script)) };
+      // A question the code already answers below keeps that answer (a plain view adds nothing to it).
+      if (readQuestion(message.text) && flexed.app_actions.some((a) => a.kind === "show_view")) flexed.app_actions = flexed.app_actions.filter((a) => a.kind !== "show_view");
       const understood = { ...flexed, chat: flexed.chat && !flexed.create_items.length && !flexed.update_items.length && !flexed.app_actions.length && !flexed.ask };
       const titles = Object.fromEntries(ctx.openItems.map((i) => [i.id, i.title]));
       // Questions about the user's own data ("what do I have this week?", "sagelt kam?") are
