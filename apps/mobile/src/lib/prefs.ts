@@ -17,8 +17,9 @@ import "./storage";
  * `city`: the city id the user picked (packages/shared/src/local.ts), read at start-up for the
  * currency words; also on the server. `city_ask`: how many messages before Zaki asks for it,
  * "done" once asked.
+ * `coach`: what the "say it stronger" tips have taught (chat/coach.ts); `coach_tips`: "0" turns them off.
  */
-export type PrefKey = "language" | "always_direct" | "onboarded" | "pending_invite" | "pending_referral" | "offer_tracker" | "theme" | "unlocked" | "streak" | "split_daftar" | "brain" | "brain_model" | "brain_fallback" | "brain_last_ms" | "reply_last_ms" | "reply_stream" | "pending_forward" | "city" | "city_ask";
+export type PrefKey = "language" | "always_direct" | "onboarded" | "pending_invite" | "pending_referral" | "offer_tracker" | "theme" | "unlocked" | "streak" | "split_daftar" | "brain" | "brain_model" | "brain_fallback" | "brain_last_ms" | "reply_last_ms" | "reply_stream" | "pending_forward" | "city" | "city_ask" | "coach" | "coach_tips";
 
 export const prefs = {
   get(key: PrefKey): string | null {
@@ -33,6 +34,6 @@ export const prefs = {
     else localStorage.setItem(`pref:${key}`, value);
   },
   clear() {
-    for (const k of ["language", "always_direct", "onboarded", "pending_invite", "pending_referral", "offer_tracker", "theme", "unlocked", "pending_forward", "city", "city_ask"] as const) localStorage.removeItem(`pref:${k}`);
+    for (const k of ["language", "always_direct", "onboarded", "pending_invite", "pending_referral", "offer_tracker", "theme", "unlocked", "pending_forward", "city", "city_ask", "coach"] as const) localStorage.removeItem(`pref:${k}`);
   },
 };
