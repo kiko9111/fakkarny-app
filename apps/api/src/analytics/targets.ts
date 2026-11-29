@@ -57,6 +57,8 @@ export interface Targets {
   follow_up_7d: { follow_ups: number; act_turns: number; share: number | null };
   free_ai_30d: { cost_usd: number; active_free_users: number; per_user_usd: number | null };
   crash_free_7d: { sessions: number; crashed: number; share: number | null };
+  /** Phones (people) seen in 24 h and how many run the newest update seen (first appeared last). */
+  update_reach_24h: { phones: number; newest: string | null; on_newest: number; share: number | null };
   fresh_data_24h: { refreshes: number; p50_ms: number | null; p90_ms: number | null };
   phone_reply_24h: { turns: number; first_p50_ms: number | null; first_p90_ms: number | null; total_p50_ms: number | null; total_p90_ms: number | null };
   cohort: { since: string; signed_up: number; ripe_for_day_14: number; active_day_14: number; invited_joined: number };
@@ -70,7 +72,7 @@ export async function launchTargets(prisma: PrismaClient, now: Date, cohortSince
   const dose = `${DOSE_WINDOW_MINUTES} minutes`;
   const fu = `${FOLLOW_UP_WINDOW_MINUTES} minutes`;
 
-  const [circles, families, chased, follow, freeAi, crash, fresh, phone, cohort] = await Promise.all([
+  const [circles, families, chased, follow, freeAi, crash, fresh, phone, cohort, reach] = await Promise.all([
     prisma.$queryRawUnsafe<{ n: bigint }[]>(
       `WITH acts AS (${ACTS_SQL})
        SELECT COUNT(*) AS n FROM (
@@ -143,6 +145,12 @@ export async function launchTargets(prisma: PrismaClient, now: Date, cohortSince
               COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM invites v WHERE v.inviter_id = c.id AND v.joins > 0)
                 OR EXISTS (SELECT 1 FROM users r WHERE r.referred_by_id = c.id)) AS invited
        FROM c`, cohortSince, now),
+    prisma.$queryRawUnsafe<{ phones: bigint; newest: string | null; on_newest: bigint }[]>(
+      `WITH s AS (SELECT user_id, created_at, props_json->>'update' AS upd FROM events WHERE name = 'app:session_start' AND props_json ? 'update' AND created_at >= $1 AND created_at <= $2),
+            latest AS (SELECT DISTINCT ON (user_id) user_id, upd FROM s ORDER BY user_id, created_at DESC),
+            newest AS (SELECT upd FROM s WHERE upd NOT IN ('built-in', 'unknown') GROUP BY upd ORDER BY MIN(created_at) DESC LIMIT 1)
+       SELECT (SELECT COUNT(*) FROM latest) AS phones, (SELECT upd FROM newest) AS newest,
+              (SELECT COUNT(*) FROM latest WHERE upd = (SELECT upd FROM newest)) AS on_newest`, day, now),
   ]);
   const n = (v: bigint | number | null | undefined) => Number(v ?? 0);
   const ms = (v: number | null | undefined) => (v == null ? null : Math.round(v));
@@ -165,6 +173,7 @@ export async function launchTargets(prisma: PrismaClient, now: Date, cohortSince
     follow_up_7d: { follow_ups: n(fuRow.follow_ups), act_turns: n(fuRow.acts), share: n(fuRow.acts) ? n(fuRow.follow_ups) / n(fuRow.acts) : null },
     free_ai_30d: { cost_usd: Number(ai.cost ?? 0), active_free_users: n(ai.users), per_user_usd: n(ai.users) ? Number(ai.cost ?? 0) / n(ai.users) : null },
     crash_free_7d: { sessions: n(cr.sessions), crashed: n(cr.crashed), share: n(cr.sessions) ? 1 - n(cr.crashed) / n(cr.sessions) : null },
+    update_reach_24h: { phones: n(reach[0]?.phones), newest: reach[0]?.newest ?? null, on_newest: n(reach[0]?.on_newest), share: n(reach[0]?.phones) ? n(reach[0]?.on_newest) / n(reach[0]?.phones) : null },
     fresh_data_24h: { refreshes: n(fresh[0]?.n), p50_ms: ms(fresh[0]?.p50), p90_ms: ms(fresh[0]?.p90) },
     phone_reply_24h: { turns: n(phone[0]?.n), first_p50_ms: ms(phone[0]?.f50), first_p90_ms: ms(phone[0]?.f90), total_p50_ms: ms(phone[0]?.t50), total_p90_ms: ms(phone[0]?.t90) },
     cohort: { since: cohortSince.toISOString().slice(0, 10), signed_up: n(co.signed_up), ripe_for_day_14: n(co.ripe), active_day_14: n(co.day14), invited_joined: n(co.invited) },
