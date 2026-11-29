@@ -23,6 +23,7 @@ export * from "./understand/clarify";
 export * from "./places";
 export * from "./links";
 export * from "./forward";
+export * from "./coach";
 export * from "./local";
 export * from "./care";
 export * from "./features";

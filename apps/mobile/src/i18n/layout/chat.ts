@@ -32,6 +32,18 @@ const ar = {
   remindStarter: "فكّرني ",
   /** Old quick replies that the "+" now starts: not shown as chips any more. */
   inPlus: ["فكّرني بحاجة"],
+  /** The "say it stronger" tip under Zaki's reply (chat/coach.ts): title, button, and why, by kind. */
+  coachTitle: "أقوى لو قلت:",
+  coachUse: "استخدمها",
+  coachWhy: {
+    time: "زكي يسجلها على طول من غير ما يسألك",
+    repeat: "تقولها مرة، وزكي يفكّرك كل مرة",
+    place: "زكي يفكّرك أول ما توصل",
+    payback: "زكي يتابع الفلوس بدالك",
+    amount: "زكي يسجّل المبلغ ويتابعه",
+    section: "تتحسب في القسم والميزانية",
+    deadline: "زكي يفكّره في ميعاده ويقولك لما يخلص",
+  },
 };
 
 const en: SameKeys<typeof ar> = {
@@ -58,6 +70,17 @@ const en: SameKeys<typeof ar> = {
   kindMemory: "Remember?",
   remindStarter: "Remind me to ",
   inPlus: ["Remind me of something"],
+  coachTitle: "Even better:",
+  coachUse: "Use it",
+  coachWhy: {
+    time: "Zaki saves it at once, no questions",
+    repeat: "Say it once, Zaki reminds you every time",
+    place: "Zaki reminds you the moment you arrive",
+    payback: "Zaki follows up on the money for you",
+    amount: "Zaki records the amount and follows up",
+    section: "It counts in that section and its budget",
+    deadline: "Zaki reminds them on time and tells you when done",
+  },
 };
 
 export const strings = { "ar-EG": ar, en } as const;

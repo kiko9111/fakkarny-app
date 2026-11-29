@@ -15,7 +15,23 @@ export function track(name: AppEventName, props: AppEventProps = {}) {
   queue.track(name, props);
 }
 
+/**
+ * Events added after the last server deploy go in their own batches: a server from before them
+ * refuses a batch with a name it doesn't know, and the other events must not be lost with it.
+ */
+const newer = createAnalyticsQueue({ send: (events) => postEvents({ events }) });
+export function trackNew(name: AppEventName, props: AppEventProps = {}) {
+  if (isDemo) return;
+  newer.track(name, props);
+}
+
 AppState.addEventListener("change", (s) => {
-  if (s !== "active") void queue.flush();
+  if (s !== "active") {
+    void queue.flush();
+    void newer.flush();
+  }
 });
-setInterval(() => void queue.flush(), 60_000);
+setInterval(() => {
+  void queue.flush();
+  void newer.flush();
+}, 60_000);

@@ -1621,6 +1621,21 @@ Rules:
   - Evals: evals/flex3 (52 cases + 25-case holdout, written first; `npx tsx flex.ts --dir flex3 [--set holdout]`):
     51/52 (an English name for an Arabic template is not matched), holdout 23/25 first run → 25/25.
 
+- Prompt coach (2026-11-29, kareem: "after every input and output: how could I have asked Zaki
+  better? Not only clearer, 100 times better results"). packages/shared/src/coach.ts (pure, no AI
+  call): `coachTip` returns one stronger version of the user's message, their own words plus a
+  verified upgrade (time, repeat set once, place, payback day worded by who pays, amount, Daftar
+  section, deadline for the person asked); the stronger message is read again by `understand` and
+  shown only when it then does that thing with nothing left to ask. Quiet for small talk,
+  questions, crisis, forwarded text, answers to Zaki's question, long text and complete messages.
+  Phone (chat/coach.ts pure, coach-store.ts): computed as the message is sent from saved copies
+  only, shown under Zaki's reply (CoachTip, "Use it" fills the composer); a kind shows at most 3
+  times and never after the user's own message used it (`skillsUsed`, prefs "coach"); off in
+  Me › Zaki and me (prefs "coach_tips" = "0"). Events coach_shown/used/closed/learned go through
+  `trackNew` (own batches, so a server from before them drops only those). Evals: evals/coach
+  (70 cases 70/70; holdout written first, 41/41 unseen), evals/coach.test.ts also checks every
+  tip on the family sets.
+
 ## Milestones (PRD §8)
 - [x] M1 Skeleton: monorepo, Expo placeholder screens, Fastify /health, Prisma schema, shared zod types, vitest
 - [x] M2 Capture and local storage: chat UI, SQLite, outbox sync, POST/GET /messages
