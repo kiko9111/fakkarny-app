@@ -1,7 +1,9 @@
-import { CheckinKind, currencyOf, isRamadanSeason, MAX_SPLIT_PEOPLE, parseInstapayLink, SplitInput, type AppAction } from "@fakkarni/shared";
+import { answerView } from "../views/answer";
+import { pinView, saveTemplate } from "../views/store";
+import { CheckinKind, currencyOf, describeRule, isRamadanSeason, MAX_SPLIT_PEOPLE, parseInstapayLink, SplitInput, type AppAction } from "@fakkarni/shared";
 import { Prisma, type PrismaClient, type User } from "../generated/prisma/client";
 import { askCheckin, inviteToIftar, postCheckin, removeMember } from "../circles/ops";
-import { cancelEntry, createEntry, respond as respondDaftar, settle as settleDaftar, withPeople as daftarPeople, type EntryWithPeople } from "../daftar/store";
+import { cancelEntry, createEntry, payPart, respond as respondDaftar, settle as settleDaftar, withPeople as daftarPeople, type EntryWithPeople } from "../daftar/store";
 import { canCancel as canCancelDaftar, canNudge as canNudgeDaftar, canRespond as canRespondDaftar, canSettle } from "../daftar/rules";
 import { localToUtc, toLocalIso } from "../lib/time";
 import { safeLocalToUtc } from "../pipeline/apply";
@@ -19,6 +21,7 @@ import { foldName, LABEL, matchByName, type PendingPayload, type StoredCard } fr
 import { confirmTrip, runListAction } from "../lists/chat";
 import { assignHomeworkBatch } from "../homework/store";
 import { answerDoseCard } from "../care/chat";
+import { createRotation } from "../rotations/store";
 
 /**
  * The app actions added on 2026-11-23 ("Zaki can do everything in the app from the chat"):
@@ -80,6 +83,67 @@ export async function runMore(ctx: Ctx, a: AppAction): Promise<One> {
       if (plan.member) return { card: card(lang, a.kind, "pending", LABEL.daftarAsk(lang, plan.payload.otherName, a.amount, dir, true), "/money", plan.payload) };
       const entry = await createEntry(ctx.prisma, ctx.user, plan.payload, ctx.now);
       return { card: card(lang, a.kind, "done", LABEL.daftarMade(lang, entry.otherName, a.amount, dir, false), `/daftar/${entry.code}`, undefined, { kind: "daftar_entry", entryId: entry.id }) };
+    }
+    case "show_view":
+    case "pin_view": {
+      // Normally answered by the views fast path (views/chat.ts); here when the flex step found one after the model.
+      if (!a.view) return fail(LABEL.failed(lang));
+      const res = await answerView(ctx.prisma, ctx.user, a.view, ctx.now, lang === "english" ? "en" : "ar");
+      if (a.kind === "show_view") return { card: card(lang, a.kind, "done", `${res.label}: ${res.value}`, res.route) };
+      const { pinned, added } = await pinView(ctx.prisma, ctx.user.id, a.view);
+      return { card: card(lang, a.kind, "done", `${res.label}: ${res.value}`, "/today", undefined, added ? { kind: "unpin_view", viewId: pinned.id } : undefined) };
+    }
+    case "save_template": {
+      if (!a.name || !a.things?.length) return fail(LABEL.failed(lang));
+      const { template, previous } = await saveTemplate(ctx.prisma, ctx.user.id, a.name, a.things);
+      return { card: card(lang, a.kind, "done", lang === "english" ? `Template «${template.name}» · ${a.things.length}` : `قالب «${template.name}» · ${a.things.length}`, "/upcoming", undefined, { kind: "template", templateId: template.id, previous }) };
+    }
+    case "use_template":
+      // The plans were made by the turn itself (flex step); nothing more to do.
+      return { card: card(lang, a.kind, "done", lang === "english" ? `«${a.name ?? ""}» on your plans` : `«${a.name ?? ""}» في مواعيدك`, "/upcoming") };
+    case "rotate_chore": {
+      // A chore that goes round between people: the names resolve to members of one circle where
+      // they can; it reaches them, so it waits for the user's OK.
+      const names = (a.people ?? []).filter(Boolean);
+      if (!a.repeat_rule || names.length < 2) return fail(LABEL.failed(lang));
+      const isMe = (n: string) => /^(?:me|i|انا|أنا|ana|نفسي)$/i.test(n.trim());
+      const others = names.filter((n) => !isMe(n));
+      const circle = a.circle
+        ? pickCircle(ctx, a.circle)
+        : ctx.data.circles
+            .map((c) => ({ c, hits: others.filter((n) => matchByName(c.members.filter((m) => m.userId !== ctx.user.id), n, (m) => [m.name])).length }))
+            .filter((x) => x.hits > 0)
+            .sort((x, y) => y.hits - x.hits)[0]?.c ?? null;
+      const people = names.map((n) => {
+        if (isMe(n)) return { name: ctx.user.name ?? n, user_id: ctx.user.id };
+        const m = circle ? matchByName(circle.members.filter((x) => x.userId !== ctx.user.id), n, (x) => [x.name]) : null;
+        return { name: n, user_id: m?.userId ?? null };
+      });
+      const title = a.title ?? (lang === "english" ? "Chore" : "المهمة");
+      const when = describeRule(a.repeat_rule, lang === "english" ? "en" : "ar");
+      return { card: card(lang, a.kind, "pending", LABEL.rotationAsk(lang, title, people.map((p) => p.name), when), circle ? `/circle/${circle.id}` : "/upcoming", { kind: "rotate_chore", circleId: circle?.id ?? null, title, people, rule: a.repeat_rule }) };
+    }
+    case "daftar_payment": {
+      // Part of a debt paid back (pipeline/flex.ts reads it). A Daftar entry the other person sees
+      // waits for a tap; a debt only the user keeps changes now, with Undo.
+      if (!a.amount || !(a.person || a.ref)) return fail(LABEL.failed(lang));
+      const debt = a.ref && isId(a.ref) ? await ctx.prisma.item.findFirst({ where: { id: a.ref, userId: ctx.user.id, status: "open", type: "debt" } }) : null;
+      const e = debt ? null : await findEntry(ctx, { ...a, amount: undefined } as AppAction);
+      if (e) {
+        const name = e.creatorId === ctx.user.id ? e.other?.name ?? e.otherName : e.creator.name ?? "?";
+        const left = Number(e.amount) - Number(e.paid);
+        if (!canSettle(e.status)) return fail(LABEL.notAllowed(lang), `/daftar/${e.code}`);
+        if (a.amount > left) return fail(LABEL.paidTooMuch(lang, name, left), `/daftar/${e.code}`);
+        return { card: card(lang, a.kind, "pending", LABEL.paidPartAsk(lang, name, a.amount, left - a.amount), `/daftar/${e.code}`, { kind: "daftar_payment", entryId: e.id, amount: a.amount }) };
+      }
+      const item = debt ?? (a.person ? await findDebtItem(ctx, { ...a, amount: undefined } as AppAction) : null);
+      if (!item || item.debtAmount === null) return fail(LABEL.noDaftar(lang, a.person), "/money");
+      const before = Number(item.debtAmount);
+      const person = item.debtPerson ?? a.person ?? "?";
+      if (a.amount > before) return fail(LABEL.paidTooMuch(lang, person, before), "/money");
+      const left = Math.round((before - a.amount) * 100) / 100;
+      await ctx.prisma.item.update({ where: { id: item.id }, data: left > 0 ? { debtAmount: left } : { status: "done" } });
+      return { card: card(lang, a.kind, "done", LABEL.paidPart(lang, person, a.amount, left), "/money", undefined, { kind: "debt_amount", itemId: item.id, amount: before, status: "open" }), refresh: true };
     }
     case "daftar_settle":
     case "daftar_cancel":
@@ -551,6 +615,22 @@ export async function runMorePending(prisma: PrismaClient, user: User, c: Stored
       const e = await createEntry(prisma, user, { circleId: p.circleId, otherName: p.otherName, otherUserId: p.otherUserId, direction: p.direction, amount: p.amount, note: p.note }, now);
       // createEntry tells a circle member in their chat.
       return done(LABEL.daftarMade(lang, p.otherName, p.amount, p.direction, Boolean(e.other)), `/daftar/${e.code}`);
+    }
+    case "rotate_chore": {
+      // Members named must still be in that circle.
+      const ids = p.people.map((x) => x.user_id).filter((x): x is string => Boolean(x) && x !== user.id);
+      if (p.circleId && ids.length && (await prisma.circleMember.count({ where: { circleId: p.circleId, userId: { in: ids } } })) !== ids.length) return fail(LABEL.notFound(lang, "person"));
+      await createRotation(prisma, user, { circleId: p.circleId, title: p.title, people: p.people, rule: p.rule }, now);
+      return done(LABEL.rotationMade(lang, p.title, p.people[0]?.name ?? "?"), "/upcoming");
+    }
+    case "daftar_payment": {
+      const e = await prisma.daftarEntry.findFirst({ where: { id: p.entryId, OR: [{ creatorId: user.id }, { otherUserId: user.id }] }, include: daftarPeople });
+      if (!e) return fail(LABEL.noDaftar(lang));
+      const name = e.creatorId === user.id ? e.other?.name ?? e.otherName : e.creator.name ?? "?";
+      const out = await payPart(prisma, e.id, user.id, p.amount, now);
+      if (!out) return fail(LABEL.notAllowed(lang));
+      // payPart() tells the other person in their chat.
+      return done(LABEL.paidPart(lang, name, p.amount, out.left));
     }
     case "daftar_settle":
     case "daftar_cancel":

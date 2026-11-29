@@ -145,6 +145,9 @@ const member = (user_id: string, name: string | null, extra: Partial<CircleMembe
 const item = (over: Partial<Item> & Pick<Item, "title">): Item => ({
   id: id(),
   user_id: ME,
+  repeat_rule: null,
+  money: null,
+  details: null,
   type: "reminder",
   due_at: null,
   remind_at: null,
@@ -275,20 +278,20 @@ function seed(): State {
     circles: [family, friends],
     daftar: [
       {
-        id: id(), other_name: L("عمر", "Omar"), direction: "owed_to_me", amount: 250, currency: "EGP", note: L("تذكرة السينما", "Cinema tickets"), status: "confirmed", mine: true,
+        id: id(), other_name: L("عمر", "Omar"), direction: "owed_to_me", amount: 250, paid: 0, currency: "EGP", note: L("تذكرة السينما", "Cinema tickets"), status: "confirmed", mine: true,
         url: "https://zaki.app/d/DEMO1", pay_link: null, circle_id: friends.id, created_at: inHours(-50), responded_at: inHours(-48), settled_at: null,
       },
       {
-        id: id(), other_name: L("مريم", "Mariam"), direction: "i_owe", amount: 120, currency: "EGP", note: L("الغدا", "Lunch"), status: "confirmed", mine: false,
+        id: id(), other_name: L("مريم", "Mariam"), direction: "i_owe", amount: 120, paid: 0, currency: "EGP", note: L("الغدا", "Lunch"), status: "confirmed", mine: false,
         url: null, pay_link: "https://ipn.eg/S/mariam/instapay/demo", circle_id: friends.id, created_at: inHours(-30), responded_at: inHours(-29), settled_at: null,
       },
       {
-        id: id(), other_name: L("خالد", "Khaled"), direction: "owed_to_me", amount: 500, currency: "EGP", note: null, status: "pending", mine: true,
+        id: id(), other_name: L("خالد", "Khaled"), direction: "owed_to_me", amount: 500, paid: 0, currency: "EGP", note: null, status: "pending", mine: true,
         url: "https://zaki.app/d/DEMO2", pay_link: null, circle_id: null, created_at: inHours(-4), responded_at: null, settled_at: null,
       },
       // Sara wrote this one: it waits for "right / not right" (Today's Needs you).
       {
-        id: id(), other_name: L("سارة", "Sara"), direction: "i_owe", amount: 150, currency: "EGP", note: L("هدية ماما", "Mum's present"), status: "pending", mine: false,
+        id: id(), other_name: L("سارة", "Sara"), direction: "i_owe", amount: 150, paid: 0, currency: "EGP", note: L("هدية ماما", "Mum's present"), status: "pending", mine: false,
         url: null, pay_link: null, circle_id: family.id, created_at: inHours(-7), responded_at: null, settled_at: null,
       },
     ],
@@ -861,6 +864,7 @@ on("GET", "/daftar", () => ({ entries: state.daftar.filter((e) => e.status !== "
 on("POST", "/daftar", (_m, b) => {
   const entry: DaftarEntry = {
     id: id(),
+    paid: 0,
     other_name: String(b.other_name ?? ""),
     direction: b.direction === "i_owe" ? "i_owe" : "owed_to_me",
     amount: Number(b.amount ?? 0),

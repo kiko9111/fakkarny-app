@@ -1,7 +1,7 @@
 import { standLine } from "../gameya/chat";
 import { toWireGameya } from "../gameya/store";
 import type { Item, Memory, Message, PrismaClient, Summary, User } from "../generated/prisma/client";
-import { readForwarded } from "@fakkarni/shared";
+import { describeRule, readForwarded, readMoney, readRule } from "@fakkarni/shared";
 import { describeNow, describeUpcomingDays, toLocalIso } from "../lib/time";
 import { helplineFor } from "../persona/prompt";
 import { describeLocal } from "./local";
@@ -162,7 +162,7 @@ export function describeNumbers(app: AppData, userId: string, tz: string): strin
               const who = mine ? e.otherName : name(e.creator);
               const owedToUser = mine ? e.direction === "owed_to_me" : e.direction === "i_owe";
               const state = e.status === "pending" ? (mine ? "waiting for their OK" : "waiting for the user's OK") : e.status;
-              return `id=${e.id} ${owedToUser ? `${who} owes the user` : `the user owes ${who}`} ${money(e.amount)}${e.note ? ` (${e.note})` : ""}, ${state}`;
+              return `id=${e.id} ${owedToUser ? `${who} owes the user` : `the user owes ${who}`} ${money(e.amount)}${Number(e.paid) > 0 ? ` (${money(e.paid)} paid back, ${money(Number(e.amount) - Number(e.paid))} left)` : ""}${e.note ? ` (${e.note})` : ""}, ${state}`;
             })
             .join(" · ")
         : "none"
@@ -200,7 +200,11 @@ function describeItem(i: Item, tz: string): string {
   const bits = [`id=${i.id}`, i.type, JSON.stringify(i.title)];
   if (i.dueAt) bits.push(`due ${local(i.dueAt, tz)}`);
   if (i.remindAt) bits.push(`remind ${local(i.remindAt, tz)}`);
-  if (i.repeatEveryMinutes) bits.push(`repeats every ${i.repeatEveryMinutes} min`);
+  const rule = readRule(i.repeatRule);
+  if (rule) bits.push(`repeats: ${describeRule(rule, "en")}`);
+  else if (i.repeatEveryMinutes) bits.push(`repeats every ${i.repeatEveryMinutes} min`);
+  const money = readMoney(i.money);
+  if (money) bits.push(money.kind === "bill" ? `bill ${money.amount} (Done logs it)` : `instalment ${money.amount} ${money.direction === "i_owe" ? "to" : "from"} ${money.person ?? "?"} (Done pays it)`);
   if (i.important) bits.push("important");
   if (i.place) bits.push(`${i.placeOn === "leave" ? "on leaving" : "at"} place ${JSON.stringify(i.place)}`);
   if (i.type === "debt" && i.debtPerson) {

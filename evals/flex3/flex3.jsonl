@@ -1,0 +1,52 @@
+{"id": "flex3-view-1", "area": "view", "message": "وريني مصاريف الأكل الشهر ده", "now": "2026-11-19T10:00", "expect": {"view": {"subject": "spending", "period": "month", "section": "الأكل", "pin": false}}}
+{"id": "flex3-view-2", "area": "view", "message": "show me what I spent on fuel this month", "now": "2026-11-19T10:00", "expect": {"view": {"subject": "spending", "period": "month", "section": "fuel", "pin": false}}}
+{"id": "flex3-view-3", "area": "view", "message": "صرفت كام على البنزين الشهر اللي فات؟", "now": "2026-11-19T10:00", "expect": {"view": {"subject": "spending", "period": "last_month", "section": "البنزين", "pin": false}}}
+{"id": "flex3-view-4", "area": "view", "message": "how much did I spend last month", "now": "2026-11-19T10:00", "expect": {"view": {"subject": "spending", "period": "last_month", "pin": false}}}
+{"id": "flex3-view-5", "area": "view", "message": "warini masaref el shahr da", "now": "2026-11-19T10:00", "expect": {"view": {"subject": "spending", "period": "month", "pin": false}}}
+{"id": "flex3-view-6", "area": "view", "message": "أحمد عليه كام؟", "now": "2026-11-19T10:00", "expect": {"view": {"subject": "debts", "person": "أحمد", "pin": false}}}
+{"id": "flex3-view-7", "area": "view", "message": "what does Omar owe me", "now": "2026-11-19T10:00", "expect": {"view": {"subject": "debts", "person": "Omar", "pin": false}}}
+{"id": "flex3-view-8", "area": "view", "message": "وريني الحساب اللي بيني وبين خالد", "now": "2026-11-19T10:00", "expect": {"view": {"subject": "debts", "person": "خالد", "pin": false}}}
+{"id": "flex3-view-9", "area": "view", "message": "how much do I owe Sara", "now": "2026-11-19T10:00", "expect": {"view": {"subject": "debts", "person": "Sara", "pin": false}}}
+{"id": "flex3-view-10", "area": "view", "message": "mona 3aleha kam", "now": "2026-11-19T10:00", "expect": {"view": {"subject": "debts", "person": "mona", "pin": false}}}
+{"id": "flex3-view-11", "area": "view", "message": "وريني مواعيدي الأسبوع ده", "now": "2026-11-19T10:00", "expect": {"view": {"subject": "plans", "period": "week", "pin": false}}}
+{"id": "flex3-view-12", "area": "view", "message": "what do I have tomorrow", "now": "2026-11-19T10:00", "expect": {"view": {"subject": "plans", "period": "tomorrow", "pin": false}}}
+{"id": "flex3-view-13", "area": "view", "message": "show me my plans for today", "now": "2026-11-19T10:00", "expect": {"view": {"subject": "plans", "period": "today", "pin": false}}}
+{"id": "flex3-view-14", "area": "view", "message": "عندي إيه بكرة؟", "now": "2026-11-19T10:00", "expect": {"view": {"subject": "plans", "period": "tomorrow", "pin": false}}}
+{"id": "flex3-view-15", "area": "view", "message": "eh elly 3andy el esbo3 da", "now": "2026-11-19T10:00", "expect": {"view": {"subject": "plans", "period": "week", "pin": false}}}
+{"id": "flex3-view-16", "area": "view", "message": "وريني المهام اللي طلبتها من عمر", "now": "2026-11-19T10:00", "expect": {"view": {"subject": "tasks", "person": "عمر", "pin": false}}}
+{"id": "flex3-view-17", "area": "view", "message": "show me the tasks I gave Ali", "now": "2026-11-19T10:00", "expect": {"view": {"subject": "tasks", "person": "Ali", "pin": false}}}
+{"id": "flex3-view-18", "area": "view", "message": "إيه المهام اللي عليا؟", "now": "2026-11-19T10:00", "expect": {"view": {"subject": "tasks", "pin": false}}}
+{"id": "flex3-view-19", "area": "view", "message": "what tasks are waiting for me", "now": "2026-11-19T10:00", "expect": {"view": {"subject": "tasks", "pin": false}}}
+{"id": "flex3-view-20", "area": "view", "message": "وريني القايمة", "now": "2026-11-19T10:00", "expect": {"view": {"subject": "lists", "pin": false}}}
+{"id": "flex3-view-21", "area": "view", "message": "show me the shopping list", "now": "2026-11-19T10:00", "expect": {"view": {"subject": "lists", "pin": false}}}
+{"id": "flex3-pin-1", "area": "pin", "message": "ثبتلي مصاريف الأكل الشهر ده على النهارده", "now": "2026-11-19T10:00", "expect": {"view": {"subject": "spending", "period": "month", "section": "الأكل", "pin": true}}}
+{"id": "flex3-pin-2", "area": "pin", "message": "pin what Ahmed owes me to my home", "now": "2026-11-19T10:00", "expect": {"view": {"subject": "debts", "person": "Ahmed", "pin": true}}}
+{"id": "flex3-pin-3", "area": "pin", "message": "خلي مواعيد الأسبوع تظهر دايما في النهارده", "now": "2026-11-19T10:00", "expect": {"view": {"subject": "plans", "period": "week", "pin": true}}}
+{"id": "flex3-pin-4", "area": "pin", "message": "always show my spending this month on today", "now": "2026-11-19T10:00", "expect": {"view": {"subject": "spending", "period": "month", "pin": true}}}
+{"id": "flex3-pin-5", "area": "pin", "message": "sabbet 3ala el naharda el 7esab elly beny w ben karim", "now": "2026-11-19T10:00", "expect": {"view": {"subject": "debts", "person": "karim", "pin": true}}}
+{"id": "flex3-pin-6", "area": "pin", "message": "pin the tasks I gave Omar", "now": "2026-11-19T10:00", "expect": {"view": {"subject": "tasks", "person": "Omar", "pin": true}}}
+{"id": "flex3-pin-7", "area": "pin", "message": "حط القايمة على النهارده على طول", "now": "2026-11-19T10:00", "expect": {"view": {"subject": "lists", "pin": true}}}
+{"id": "flex3-save-1", "area": "save", "message": "اعمل قالب لشنطة المدرسة: كراسات، أقلام، سندوتش، مية", "now": "2026-11-19T10:00", "expect": {"template_save": {"name": "شنطة المدرسة", "items": ["كراسات", "أقلام", "سندوتش", "مية"]}}}
+{"id": "flex3-save-2", "area": "save", "message": "save a template called travel: passport, charger, tickets", "now": "2026-11-19T10:00", "expect": {"template_save": {"name": "travel", "items": ["passport", "charger", "tickets"]}}}
+{"id": "flex3-save-3", "area": "save", "message": "make a checklist for guests coming: clean the living room, buy fruit, make dessert", "now": "2026-11-19T10:00", "expect": {"template_save": {"name": "guests coming", "items": ["clean the living room", "buy fruit", "make dessert"]}}}
+{"id": "flex3-save-4", "area": "save", "message": "احفظ روتين الصبح: أصحي البنات، الفطار، اللبس، الشنط", "now": "2026-11-19T10:00", "expect": {"template_save": {"name": "روتين الصبح", "items": ["أصحي البنات", "الفطار", "اللبس", "الشنط"]}}}
+{"id": "flex3-save-5", "area": "save", "message": "e3mel template lel gym: shoes, towel, water", "now": "2026-11-19T10:00", "expect": {"template_save": {"name": "gym", "items": ["shoes", "towel", "water"]}}}
+{"id": "flex3-save-6", "area": "save", "message": "قالب العزومة: تنضيف الصالة، شراء فاكهة، تجهيز الحلو", "now": "2026-11-19T10:00", "expect": {"template_save": {"name": "العزومة", "items": ["تنضيف الصالة", "شراء فاكهة", "تجهيز الحلو"]}}}
+{"id": "flex3-save-7", "area": "save", "message": "new template \"Friday cleaning\": bathroom, kitchen, floors, sheets", "now": "2026-11-19T10:00", "expect": {"template_save": {"name": "Friday cleaning", "items": ["bathroom", "kitchen", "floors", "sheets"]}}}
+{"id": "flex3-save-8", "area": "save", "message": "اعمل ليستة جاهزة اسمها المصيف: مايوه، كريم شمس، شبشب", "now": "2026-11-19T10:00", "expect": {"template_save": {"name": "المصيف", "items": ["مايوه", "كريم شمس", "شبشب"]}}}
+{"id": "flex3-use-1", "area": "use", "message": "استخدم قالب شنطة المدرسة بكرة الساعة 7", "now": "2026-11-19T10:00", "expect": {"template_use": {"name": "شنطة المدرسة", "count": 4, "time": "2026-11-20T07:00"}}, "templates": [{"name": "شنطة المدرسة", "items": ["كراسات", "أقلام", "سندوتش", "مية"]}]}
+{"id": "flex3-use-2", "area": "use", "message": "use the travel template on saturday", "now": "2026-11-19T10:00", "expect": {"template_use": {"name": "travel", "count": 3}}, "templates": [{"name": "travel", "items": ["passport", "charger", "tickets"]}]}
+{"id": "flex3-use-3", "area": "use", "message": "طبق قالب العزومة يوم الجمعة", "now": "2026-11-19T10:00", "expect": {"template_use": {"name": "عزومة", "count": 3}}, "templates": [{"name": "عزومة", "items": ["تنضيف الصالة", "شراء فاكهة", "تجهيز الحلو"]}]}
+{"id": "flex3-use-4", "area": "use", "message": "start my travel checklist", "now": "2026-11-19T10:00", "expect": {"template_use": {"name": "travel", "count": 3}}, "templates": [{"name": "travel", "items": ["passport", "charger", "tickets"]}]}
+{"id": "flex3-use-5", "area": "use", "message": "shanta el madrasa template bokra 6", "now": "2026-11-19T10:00", "expect": {"template_use": {"name": "شنطة المدرسة", "count": 4, "time": "2026-11-20T06:00"}}, "templates": [{"name": "شنطة المدرسة", "items": ["كراسات", "أقلام", "سندوتش", "مية"]}]}
+{"id": "flex3-use-6", "area": "use", "message": "عايزة قالب العزومة النهارده", "now": "2026-11-19T10:00", "expect": {"template_use": {"name": "عزومة", "count": 3}}, "templates": [{"name": "عزومة", "items": ["تنضيف الصالة", "شراء فاكهة", "تجهيز الحلو"]}]}
+{"id": "flex3-use-7", "area": "use", "message": "run the school bag template tomorrow at 7", "now": "2026-11-19T10:00", "expect": {"template_use": {"name": "شنطة المدرسة", "count": 4, "time": "2026-11-20T07:00"}}, "templates": [{"name": "شنطة المدرسة", "items": ["كراسات", "أقلام", "سندوتش", "مية"]}]}
+{"id": "flex3-none-1", "area": "none", "message": "فكرني بالدكتور بكرة 5", "now": "2026-11-19T10:00", "expect": {"none": true}, "templates": [{"name": "شنطة المدرسة", "items": ["كراسات", "أقلام", "سندوتش", "مية"]}]}
+{"id": "flex3-none-2", "area": "none", "message": "صرفت 300 على الأكل", "now": "2026-11-19T10:00", "expect": {"none": true}}
+{"id": "flex3-none-3", "area": "none", "message": "the template app crashed again", "now": "2026-11-19T10:00", "expect": {"none": true}, "templates": [{"name": "travel", "items": ["passport", "charger", "tickets"]}]}
+{"id": "flex3-none-4", "area": "none", "message": "أحمد عليه 500", "now": "2026-11-19T10:00", "expect": {"none": true}}
+{"id": "flex3-none-5", "area": "none", "message": "pin code el bank 3andy", "now": "2026-11-19T10:00", "expect": {"none": true}}
+{"id": "flex3-none-6", "area": "none", "message": "ضيف بيض للقايمة", "now": "2026-11-19T10:00", "expect": {"none": true}}
+{"id": "flex3-none-7", "area": "none", "message": "show me some love zaki", "now": "2026-11-19T10:00", "expect": {"none": true}}
+{"id": "flex3-none-8", "area": "none", "message": "عايز اشوفك يا زكي", "now": "2026-11-19T10:00", "expect": {"none": true}}
+{"id": "flex3-none-9", "area": "none", "message": "remind me to pack my travel bag friday", "now": "2026-11-19T10:00", "expect": {"none": true}, "templates": [{"name": "travel", "items": ["passport", "charger", "tickets"]}]}

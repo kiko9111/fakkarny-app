@@ -1,5 +1,5 @@
 import { runningTotal, type PersonFacts } from "../pipeline/people";
-import { addDays, type AppAction, type Understood } from "@fakkarni/shared";
+import { addDays, describeRule, type AppAction, type Understood } from "@fakkarni/shared";
 import { PERSONA_PROMPT } from "./prompt";
 import type { ReplyLang } from "../pipeline/rules";
 
@@ -189,6 +189,11 @@ export function templateReply(u: Understood, nowLocal: string, lang: ReplyLang, 
     }
     else if (i.type === "list_item") parts.push(ar ? `«${i.title}» في قايمة الطلبات` : `«${i.title}» is on the list`);
     else if (i.place) parts.push(ar ? `هفكرك «${i.title}» ${i.place_on === "leave" ? "لما تخرج من" : "لما توصل"} ${i.place}` : `I'll remind you «${i.title}» when you ${i.place_on === "leave" ? "leave" : "get to"} ${i.place}`);
+    else if (i.repeat_rule) {
+      const when = describeRule(i.repeat_rule, ar ? "ar" : "en");
+      const amount = i.money ? ` (${i.money.amount})` : "";
+      parts.push(ar ? `هفكرك «${i.title}»${amount}: ${when}` : `I'll remind you «${i.title}»${amount}: ${when}`);
+    }
     else if (i.due_at_local && i.type === "reminder") parts.push(ar ? `هفكرك «${i.title}» ${whenWords(i.due_at_local, nowLocal, lang)}${i.repeat_every_minutes ? ` و${repeatWords(i.repeat_every_minutes, lang)}` : ""}` : `I'll remind you «${i.title}» ${whenWords(i.due_at_local, nowLocal, lang)}${i.repeat_every_minutes ? `, ${repeatWords(i.repeat_every_minutes, lang)}` : ""}`);
     else parts.push(ar ? `كتبت «${i.title}»${i.due_at_local ? ` ${whenWords(i.due_at_local, nowLocal, lang).replace(/ الساعة.*$/, "")}` : ""}` : `Noted «${i.title}»`);
   }
@@ -196,6 +201,8 @@ export function templateReply(u: Understood, nowLocal: string, lang: ReplyLang, 
     const t = titles[up.id] ?? (ar ? "دي" : "that");
     if (up.status === "done") parts.push(ar ? `برافو! «${t}» خلصت ✅` : `Nice, «${t}» is done ✅`);
     else if (up.status === "cancelled") parts.push(ar ? `لغيت «${t}»` : `«${t}» is cancelled`);
+    else if (up.details?.length) parts.push(ar ? `ضفت التفاصيل على «${t}» 📝` : `Added the details to «${t}» 📝`);
+    else if (up.repeat_rule) parts.push(ar ? `«${t}»: ${describeRule(up.repeat_rule, "ar")}` : `«${t}»: ${describeRule(up.repeat_rule, "en")}`);
     else if (up.due_at_local) parts.push(ar ? `نقلت «${t}» لـ${whenWords(up.due_at_local, nowLocal, lang)}` : `Moved «${t}» to ${whenWords(up.due_at_local, nowLocal, lang)}`);
   }
   if (u.save_memories.length) parts.push(ar ? "حفظتها 👌" : "Got it, I'll remember 👌");

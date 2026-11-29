@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { Item, Memory, Message, TimeOfDay, User } from "./entities";
+import { RepeatRule } from "./repeat-rule";
 import { CheckinInterval, Language, Tone } from "./enums";
 import { BriefTopic, MAX_BRIEF_TOPICS } from "./brief";
 import { CITY_IDS } from "./local";
@@ -108,6 +109,8 @@ export const PatchItemRequest = z
     /** Fire at a place (its words); null takes the place off. */
     place: z.string().trim().min(1).max(60).nullable().optional(),
     place_on: z.enum(["arrive", "leave"]).optional(),
+    /** How it repeats ("every Sun and Tue", "day 1 of every month"); null stops the repeat. */
+    repeat_rule: RepeatRule.nullable().optional(),
   })
   .refine((v) => Object.keys(v).length > 0, "Nothing to update");
 export type PatchItemRequest = z.infer<typeof PatchItemRequest>;
@@ -209,5 +212,8 @@ export const ExportResponse = z.object({
     .array(z.object({ person: z.string(), for_me: z.boolean(), added: z.boolean(), name: z.string(), dose: z.string().nullable(), times: z.array(z.string()), time_zone: z.string(), note: z.string().nullable(), active: z.boolean(), created_at: z.string() }))
     .default([]),
   care_marks: z.array(z.object({ medicine: z.string(), person: z.string(), due_at: z.string(), status: z.string().nullable(), marked_at: z.string().nullable() })).default([]),
+  rotations: z.array(z.object({ title: z.string(), people: z.array(z.string()), turn: z.number(), repeat_rule: z.unknown(), active: z.boolean(), created_at: z.string() })).default([]),
+  templates: z.array(z.object({ name: z.string(), items: z.array(z.string()), created_at: z.string() })).default([]),
+  pinned_views: z.array(z.unknown()).default([]),
 });
 export type ExportResponse = z.infer<typeof ExportResponse>;

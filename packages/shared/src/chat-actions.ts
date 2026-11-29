@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { AskTime, MAX_ASK_TIMES, TrackerKind } from "./trackers";
 import { MoneyKind } from "./money";
+import { SavedView } from "./views";
+import { RepeatRule } from "./repeat-rule";
 
 /**
  * Things Zaki can do in the app from the chat, beyond reminders and memories (owner goal,
@@ -22,6 +24,13 @@ export const APP_ACTION_KINDS = [
   "daftar_cancel",
   "daftar_answer",
   "daftar_remind",
+  /** Part of a debt paid back (2026-11-28): ref (a Daftar entry or debt item) or person, amount. */
+  "daftar_payment",
+  "rotate_chore",
+  "show_view",
+  "pin_view",
+  "save_template",
+  "use_template",
   // Trackers
   "create_tracker",
   "log_tracker",
@@ -85,6 +94,7 @@ export const CONFIRM_KINDS: readonly AppActionKind[] = [
   "delete_section",
   "delete_tracker",
   "list_trip",
+  "rotate_chore",
 ];
 
 /** What `settings` can change from the chat (server-side settings only; language and theme live on the phone). */
@@ -161,6 +171,10 @@ export const AppAction = z.object({
   checkin_kind: z.enum(["arrived", "home", "on_way", "medicine", "ok"]).optional(),
   setting: ChatSetting.optional(),
   screen: ChatScreen.optional(),
+  /** rotate_chore: how often the chore comes round (set by code, rotation.ts). */
+  repeat_rule: RepeatRule.optional(),
+  /** show_view / pin_view: what to show (set by code, views.ts). */
+  view: SavedView.optional(),
 });
 export type AppAction = z.infer<typeof AppAction>;
 

@@ -1,3 +1,5 @@
+import { ItemMoney, RepeatRule } from "./repeat-rule";
+import { ItemDetails } from "./details";
 import { z } from "zod";
 import {
   CheckinInterval,
@@ -102,6 +104,12 @@ export const Item = z.object({
   follow_up_at: Instant.nullable(),
   /** Set for a repeating reminder ("every hour"): minutes between occurrences. */
   repeat_every_minutes: z.number().int().positive().nullable().default(null),
+  /** A repeat rule (weekdays, a day of the month, yearly, until, N times); wins over repeat_every_minutes. Old servers omit it. */
+  repeat_rule: RepeatRule.nullable().catch(null).default(null),
+  /** Money that comes with the reminder: a recurring bill, or one instalment of a debt. Old servers omit it. */
+  money: ItemMoney.nullable().catch(null).default(null),
+  /** Details on the plan (a code, a phone, an address, "label: value"). */
+  details: ItemDetails.nullable().catch(null).default(null),
   /** A place reminder: the words for the place ("the supermarket"). Where it is stays on the phone. Old servers omit it. */
   place: z.string().nullable().default(null),
   /** Fire on arriving at the place or on leaving it. */

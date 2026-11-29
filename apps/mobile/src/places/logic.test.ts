@@ -14,6 +14,9 @@ const place = (o: Partial<SavedPlace> & Pick<SavedPlace, "id" | "name">): SavedP
 const item = (o: Partial<Item>): Item => ({
   id: "i1",
   user_id: "",
+  repeat_rule: null,
+  money: null,
+  details: null,
   type: "task",
   title: "Buy bread",
   due_at: null,

@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { router, useNavigation, type Href } from "expo-router";
-import type { CareMed, CircleTask, DaftarEntry, Gameya, HouseList, Item, ListTrackersResponse, Split, Tracker } from "@fakkarni/shared";
+import type { CareMed, CircleTask, DaftarEntry, Gameya, HouseList, Item, ListTrackersResponse, Split, Tracker, ViewAnswer } from "@fakkarni/shared";
 import { fill } from "@/circles/logic";
 import { listUpcoming } from "@/db/items";
 import { t, dateLocale, language, listComma } from "@/i18n";
 import { prefs } from "@/lib/prefs";
 import { localDayOf } from "@/lib/unlock";
 import { holidayNote } from "@/today/holiday";
-import { listCare, listDaftar, listGameyas, listLists, listSplits, listTasks, listTrackers, peekCare, peekDaftar, peekGameyas, peekLists, peekSplits, peekTasks, peekTrackers } from "@/lib/api";
+import { listCare, listDaftar, listGameyas, listLists, listSplits, listTasks, listTrackers, peekCare, peekDaftar, peekGameyas, peekLists, peekSplits, peekTasks, peekTrackers, listViews, peekViews, unpinView } from "@/lib/api";
 import { localDay } from "@/gameya/logic";
 import { doseClock } from "@/care/clock";
 import { useLive } from "@/lib/live";
@@ -19,7 +19,7 @@ import { needsYou } from "@/today/needs";
 import { PlanRow } from "@/today/PlanRow";
 import { needsChanged, needWords } from "@/today/useNeeds";
 import { canAdd } from "@/trackers/logic";
-import { Icon, IntroPanel, MiniTile, MiniTiles, MoreRow, notify, NumberStrip, palette, Rows, Screen, SectionHeader, space, Text, useAddSheet, type AddAction, type StripCell } from "@/ui";
+import { ask, Icon, IntroPanel, MiniTile, MiniTiles, MoreRow, notify, NumberStrip, palette, Rows, Screen, SectionHeader, space, Text, useAddSheet, type AddAction, type StripCell } from "@/ui";
 
 /**
  * "What needs me?" at a glance: the date and what comes next, three numbers (tap one to see only
@@ -47,6 +47,8 @@ export default function TodayScreen() {
   // null until this server has answered GET /lists once (a server from before lists says 404: no section).
   const [lists, setLists] = useState<HouseList[] | null>(() => peekLists());
   const [care, setCare] = useState<CareMed[] | null>(() => peekCare());
+  // Views pinned from the chat ("ثبتلي مصاريف الأكل الشهر ده على النهارده"), answered by the server.
+  const [views, setViews] = useState<ViewAnswer[] | null>(() => peekViews());
 
   /** What the phone holds (the same objects when nothing changed: no redraw). No request. */
   const readSaved = useCallback(() => {
@@ -61,6 +63,8 @@ export default function TodayScreen() {
       setLimit(held.trackers.limit);
     }
     if (held.lists) setLists(held.lists);
+    const pinned = peekViews();
+    if (pinned) setViews(pinned);
   }, []);
   const loadOnline = useCallback(() => {
     readSaved();
@@ -76,6 +80,7 @@ export default function TodayScreen() {
     listLists().then(setLists).catch(quiet);
     listGameyas().then(setGameyas).catch(quiet);
     listCare().then(setCare).catch(quiet);
+    listViews().then(setViews).catch(quiet);
   }, [readSaved]);
   useLive(loadOnline);
   const reload = () => {
@@ -151,6 +156,29 @@ export default function TodayScreen() {
 
       <NumberStrip cells={cells} selected={live ? filter : null} onSelect={setFilter} />
 
+      {views?.length && !(filter && live) ? (
+        <View style={styles.doors}>
+          <MiniTiles>
+            {views.map((v) => (
+              <MiniTile
+                key={v.id}
+                icon={VIEW_ICON[v.view.subject]}
+                kind={VIEW_KIND[v.view.subject]}
+                title={v.value}
+                line={v.label}
+                onPress={() =>
+                  ask(v.label, v.value, [
+                    { label: t.lay.today.openView, onPress: () => router.push(v.route as Href) },
+                    { label: t.lay.today.unpin, style: "destructive", onPress: () => void unpinView(v.id).then(() => setViews(peekViews())).catch(() => notify(t.daftar.failed, "error")) },
+                    { label: t.daftar.no, style: "cancel" },
+                  ])
+                }
+              />
+            ))}
+          </MiniTiles>
+        </View>
+      ) : null}
+
       {view.needs.length ? (
         <Rows>
           {view.needs.map((need) => (
@@ -193,6 +221,9 @@ export default function TodayScreen() {
     </Screen>
   );
 }
+
+const VIEW_ICON = { spending: "wallet-outline", debts: "wallet-outline", plans: "sparkles-outline", tasks: "checkmark-circle-outline", lists: "cart-outline" } as const;
+const VIEW_KIND = { spending: "money", debts: "money", plans: "primary", tasks: "people", lists: "primary" } as const;
 
 const styles = StyleSheet.create({
   top: { paddingHorizontal: space.xs, gap: 2 },

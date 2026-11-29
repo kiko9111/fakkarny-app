@@ -18,6 +18,7 @@ import { moneyFastPath } from "../money/store";
 import { addToList, listFastPath } from "../lists/chat";
 import { gameyaFastPath } from "../gameya/chat";
 import { briefFastPath } from "../brief/chat";
+import { viewsFastPath } from "../views/chat";
 import { isPlainYes, pendingStatus, statusDoneReply } from "../proactive/status";
 import type { MessagePipeline } from "./types";
 import { answerCard, attachCards, debtCards, runAppActions } from "../chat/actions";
@@ -25,9 +26,10 @@ import { settleCards } from "../chat/more-actions";
 import { CANCELLED_REPLY, CONFIRMED_REPLY, HOME_REPLY, homeCheckin, isCancel, isConfirm, isUndo, LABEL, storedCards, type StoredCard } from "../chat/cards";
 import { UNDO_WINDOW_MS, undoCard } from "../chat/undo";
 import type { Message } from "../generated/prisma/client";
-import { currencyOf, parsePlaceTrigger, readForwarded, swapCurrencyWords } from "@fakkarni/shared";
+import { cityById, currencyOf, guessCity, parsePlaceTrigger, readForwarded, readMoney, swapCurrencyWords } from "@fakkarni/shared";
 import { forwardNote, homeworkCards, homeworkOffer, savedCard } from "../forward/read";
 import { withPlace } from "./place";
+import { flexActions, type FlexInput } from "./flex";
 
 const EMPTY_ACTIONS: Pick<FriendResponse, "create_items" | "update_items" | "save_memories"> & { app_actions?: FriendResponse["app_actions"] } = {
   create_items: [],
@@ -181,6 +183,17 @@ export function createConversationPipeline(deps: { model: FriendModel; log?: Fas
       return withCards(prisma, await applyActions(prisma, { user, message, replies: [briefed.text], response: EMPTY_ACTIONS, now }), briefed.cards);
     }
 
+    // 1a⁗′. Views in words and templates by rules (views/chat.ts): "وريني مصاريف الأكل الشهر ده",
+    // "pin what Ahmed owes me", "اعمل قالب لشنطة المدرسة: …", "استخدم قالب شنطة المدرسة بكرة 7". No AI call.
+    const viewed = crisisKeyword || forwarded ? null : await viewsFastPath(prisma, user, message.text, toLocalIso(now, user.timezone).slice(0, 16), script, now).catch((err) => {
+      log?.warn({ err }, "views fast path failed");
+      return null;
+    });
+    if (viewed) {
+      counted(prisma, user.id, "reply_fast_path", { view: true });
+      return withCards(prisma, await applyActions(prisma, { user, message, replies: [viewed.text], response: { ...EMPTY_ACTIONS, create_items: viewed.create_items }, now }), viewed.cards);
+    }
+
     // 1b. Free AI allowance. Rule-answered messages above don't count. Distress is never
     // blocked (the model must see it, to answer with care and flag a crisis), and reminder
     // work (asking for one, Done / Later) stays free up to a daily guard.
@@ -236,7 +249,12 @@ export function createConversationPipeline(deps: { model: FriendModel; log?: Fas
       // Phone brain (owner decision, 2026-11-25: "the AI is for chatting only, the tasks are math"):
       // the rule engine decides every action here, on the server, the same way on both passes.
       // The phone's model only writes the reply, told what was done or what to ask.
-      const understood = understand(understandInput(ctx, forwarded ? fwd.body : message.text));
+      const read = understand(understandInput(ctx, forwarded ? fwd.body : message.text));
+      // Repeat rules, part payback, instalments and bills (pipeline/flex.ts), as the eval runs it.
+      const flexed = crisisKeyword || forwarded || read.crisis ? read : { ...read, ...flexActions({ create_items: read.create_items, update_items: read.update_items, app_actions: read.app_actions, ask: read.ask }, flexInputOf(ctx, message.text, nowLocal, user, script)) };
+      // A question the code already answers below keeps that answer (a plain view adds nothing to it).
+      if (readQuestion(message.text) && flexed.app_actions.some((a) => a.kind === "show_view")) flexed.app_actions = flexed.app_actions.filter((a) => a.kind !== "show_view");
+      const understood = { ...flexed, chat: flexed.chat && !flexed.create_items.length && !flexed.update_items.length && !flexed.app_actions.length && !flexed.ask };
       const titles = Object.fromEntries(ctx.openItems.map((i) => [i.id, i.title]));
       // Questions about the user's own data ("what do I have this week?", "sagelt kam?") are
       // answered by code with the real numbers: the small model can't read them reliably.
@@ -366,6 +384,11 @@ export function createConversationPipeline(deps: { model: FriendModel; log?: Fas
     const trigger = crisis ? null : parsePlaceTrigger(message.text);
     if (trigger) actions = withPlace(actions, trigger, message.text);
 
+    // 3b″. What the message says beyond one time or amount (pipeline/flex.ts): a repeat rule, part
+    // of a debt paid back, instalments, a recurring bill. Code reads it for the model's turn too.
+    // (The rule engine's turn ran it above.)
+    if (!brain && modelOk && !crisis && !forwarded) actions = flexActions(actions, flexInputOf(ctx, message.text, nowLocal, user, script));
+
     // 3c. Zaki never says a reminder or alarm is set unless this turn set one. A reply that
     // promises one with nothing behind it gets one retry with the mistake spelled out; then an
     // item set in the last two hours counts (the user just confirmed it), else an honest reply.
@@ -473,6 +496,28 @@ export function createConversationPipeline(deps: { model: FriendModel; log?: Fas
 
 const ARABIC_LETTER = /[\u0600-\u06FF]/;
 
+/** What the flex step reads: the open items with their money and repeats, the week's working days. */
+function flexInputOf(ctx: { openItems: Array<{ id: string; type: string; title: string; debtPerson: string | null; debtAmount: Prisma.Decimal | null; debtDirection: string | null; money: unknown; repeatRule: unknown; repeatEveryMinutes: number | null }> }, text: string, nowLocal: string, user: { city: string | null; timezone: string }, script: ReplyLang): FlexInput {
+  const country = (cityById(user.city) ?? guessCity(user.timezone))?.country;
+  return {
+    text,
+    nowLocal,
+    lang: script === "english" ? "en" : "ar",
+    // The UAE works Monday to Friday; Egypt and Saudi Arabia Sunday to Thursday.
+    workdays: country === "AE" ? [1, 2, 3, 4, 5] : [0, 1, 2, 3, 4],
+    openItems: ctx.openItems.map((i) => ({
+      id: i.id,
+      type: i.type,
+      title: i.title,
+      debt_person: i.debtPerson,
+      debt_amount: i.debtAmount === null ? null : Number(i.debtAmount),
+      debt_direction: i.debtDirection === "owed_to_me" || i.debtDirection === "i_owe" ? i.debtDirection : null,
+      money: readMoney(i.money),
+      repeating: Boolean(i.repeatRule || i.repeatEveryMinutes),
+    })),
+  };
+}
+
 /** Most plans one forwarded message makes. */
 const MAX_FORWARD_ITEMS = 6;
 
@@ -482,8 +527,8 @@ const UNSET_CHECK =
 /** The turn sets a time for something: a timed reminder or task, a moved one, or a tracker with ask times. */
 function setsReminder(a: Pick<FriendResponse, "create_items" | "update_items"> & { app_actions?: FriendResponse["app_actions"] }): boolean {
   return (
-    a.create_items.some((i) => (i.type === "reminder" || i.type === "task") && Boolean(i.remind_at_local || i.due_at_local || i.repeat_every_minutes || i.place)) ||
-    a.update_items.some((u) => Boolean(u.remind_at_local || u.due_at_local || u.repeat_every_minutes || u.alarm === true || u.place)) ||
+    a.create_items.some((i) => (i.type === "reminder" || i.type === "task") && Boolean(i.remind_at_local || i.due_at_local || i.repeat_every_minutes || i.repeat_rule || i.place)) ||
+    a.update_items.some((u) => Boolean(u.remind_at_local || u.due_at_local || u.repeat_every_minutes || u.repeat_rule || u.alarm === true || u.place)) ||
     (a.app_actions ?? []).some((x) => x.kind === "create_tracker" || x.kind === "update_tracker")
   );
 }
@@ -496,7 +541,7 @@ async function recentlySetItem(prisma: Parameters<MessagePipeline>[0]["prisma"],
       status: "open",
       type: { in: ["reminder", "task"] },
       updatedAt: { gte: new Date(now.getTime() - 2 * 3600_000) },
-      OR: [{ remindAt: { gt: now } }, { dueAt: { gt: now } }, { repeatEveryMinutes: { not: null } }],
+      OR: [{ remindAt: { gt: now } }, { dueAt: { gt: now } }, { repeatEveryMinutes: { not: null } }, { repeatRule: { not: Prisma.DbNull } }],
     },
     orderBy: { updatedAt: "desc" },
   });

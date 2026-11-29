@@ -1562,6 +1562,65 @@ Rules:
     `hidden_features` (refreshed hourly in the background per process; FEATURE_HIDING=0 turns it
     off). New entry points for a hideable feature check `showsFeature`.
 
+- Every feature fully flexible (2026-11-28, kareem: "options within every feature, Notion-like, but Zaki
+  builds it"; plan doc https://claude.ai/artifact/XFmAYVA2UThzzHieR5DD8c). Step 1, repeats and amounts that bend:
+  - Repeat rule (packages/shared/src/repeat-rule.ts, pure + tested): `RepeatRule` {freq hour/day/week/month/
+    year, every, days, month_day (-1 = last), nth, month, times, start, until, count, skip}; `parseRepeat`
+    reads Arabic, Franco and English ("كل حد وتلات", "يوم 1 كل شهر", "every other week", "ما عدا الجمعة",
+    "أيام الشغل", "لمدة 3 أيام", "until 7 dec", "كل 8 ساعات لمدة يومين"); `ruleOccurrences(rule, tz, after,
+    max)` in the user's zone with Intl only; `describeRule` for rows and replies. Plain "every hour / every
+    day" stay on `repeat_every_minutes` (`isPlainInterval`). Items carry `repeat_rule` and `money` (JSON
+    columns, migration flex_repeat_money; phone SQLite v7; wire fields default null, so old builds ignore them).
+  - Code reads it, never the model (the strict `respond` schema must not grow): apps/api/src/pipeline/flex.ts
+    `flexActions` (pure) runs after the rule engine in phone mode and after the model in cloud mode (step
+    3b″), on the same input the evals use: part of a debt paid back → app action `daftar_payment` (a debt
+    item drops now with Undo `debt_amount`; a Daftar entry the other person sees is a pending card, then
+    `payPart` adds to daftar_entries.paid, tells them, and settles at 0); a loan "على 4 شهور" → a monthly
+    instalment reminder with `money.kind = instalment` (once per person); "النت 300 كل شهر" → a bill reminder
+    (`money.kind = bill`, not logged today: `matchMoneyLog` skips repeats); otherwise the rule goes on what
+    the turn made. Working days follow the city (UAE Mon–Fri, else Sun–Thu).
+  - Done on a rule reminder (chat, PATCH /items) moves it to its next time and closes it only when none is
+    left; the tick does the same when it comes due. The phone schedules the rule's next 16 times in its own
+    zone (notifications/plan.ts), the widget and Today list it with the repeating ones, Plans rows show
+    `describeRule`, the Daftar shows what is left and "X of Y paid back". Totals count what is left.
+  - Evals: evals/flex (139 cases + 62-case holdout written before the code; `npx tsx flex.ts --set
+    flex|holdout` in evals; flex.test.ts gates both at 95%). 2026-11-28: 15.1% → 100%, holdout unseen 96.8% →
+    100%; family 196/200 and 80/81 unchanged (family.test.ts runs the engine plus flexActions).
+
+  Step 2, details and chores by turns:
+  - Details on any plan (packages/shared/src/details.ts, pure): `findDetails` reads links, Egyptian phone
+    numbers, "label: value" parts after the plan's own words, and known bare labels ("رقمه 0101…", "ticket
+    number 318", "size 36"); known labels map to keys (code, phone, address, place, link, size, note), any
+    other label is kept in the user's words. Items carry `details` [{key, value}] (≤ 8, JSON column,
+    migration details_rotations; phone SQLite v8). "ضيف على <plan>: …" / "add to <plan>: …" adds to an open
+    plan (`mergeDetails`; a same key replaces, notes add). Plan rows show the first detail.
+  - Chores by turns (packages/shared/src/rotation.ts `parseRotation`: a turn word, 2+ people, a repeat):
+    flex.ts turns it into app action `rotate_chore` (people, title, repeat_rule), a pending card (it reaches
+    others); confirmed, apps/api/src/rotations/store.ts makes a rotations row (people [{name, user_id}],
+    names resolved to members of the circle most of them are in). `runRotationTick` rides on the care-tick
+    minute: a member whose turn it is gets a chat line + push (client_id `turn:<id>:<ms>:<user>`), and the
+    creator is told when it is someone else's turn; outside the daily budget. GET /rotations (in /bootstrap,
+    PARSERS, prefetchAll), POST /rotations/:id/skip|stop; /me/export `rotations`. Home: Plans, "By turns".
+  - Evals: evals/flex2 (74 cases + 40-case holdout, written first; `npx tsx flex.ts --dir flex2 [--set
+    holdout]`): 18.9% → 74/74, holdout 25.0% → 39/40 unseen → 40/40.
+
+  Step 3, views in words and templates:
+  - Views (packages/shared/src/views.ts `parseView`): spending (section, period), debts with a person, plans
+    (today / tomorrow / week / month), tasks (given to a person, or waiting for me), the household list; a
+    number in the message means a record, not a question. Answered by code from the user's rows
+    (apps/api/src/views/answer.ts `answerView`, also used by GET /views), never by the model. "ثبتلي … على
+    النهارده" / "pin …" pins it (users.pinned_views, ≤ 4, the oldest goes; Undo `unpin_view`); Today shows the
+    pinned answers as tiles (Open / Unpin).
+  - Templates (`parseTemplateSave` / `parseTemplateUse`, table templates, unique name per user): "اعمل قالب
+    لشنطة المدرسة: كراسات، أقلام" saves (Undo `template`); "استخدم قالب شنطة المدرسة بكرة 7" makes its things
+    as tasks with one reminder on the first (a bare 1–7 is the morning here: a checklist is got ready ahead).
+    The user's templates are loaded only when the message could use one (`mayUseTemplate`). Plans lists them.
+  - Both are conversation step 1a⁗′ (apps/api/src/views/chat.ts, no AI call, both brains), running the same
+    flexActions the eval runs. GET /views and /templates are in /bootstrap, PARSERS and prefetchAll; /me/export
+    has templates and pinned_views; migration views_templates.
+  - Evals: evals/flex3 (52 cases + 25-case holdout, written first; `npx tsx flex.ts --dir flex3 [--set holdout]`):
+    51/52 (an English name for an Arabic template is not matched), holdout 23/25 first run → 25/25.
+
 ## Milestones (PRD §8)
 - [x] M1 Skeleton: monorepo, Expo placeholder screens, Fastify /health, Prisma schema, shared zod types, vitest
 - [x] M2 Capture and local storage: chat UI, SQLite, outbox sync, POST/GET /messages

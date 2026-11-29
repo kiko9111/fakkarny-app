@@ -53,4 +53,8 @@ export const MIGRATIONS: readonly string[] = [
   `ALTER TABLE items ADD COLUMN alarm INTEGER NOT NULL DEFAULT 0;`,
   // v6 — place reminders: the words for the place; where it is lives in the phone's saved places
   `ALTER TABLE items ADD COLUMN place TEXT; ALTER TABLE items ADD COLUMN place_on TEXT;`,
+  // v7 — how a reminder repeats ("every Sun and Tue") and the money on it (a bill, an instalment), as JSON
+  `ALTER TABLE items ADD COLUMN repeat_rule TEXT; ALTER TABLE items ADD COLUMN money TEXT;`,
+  // v8 — details on a plan ([{key, value}] as JSON: a booking code, a phone, an address)
+  `ALTER TABLE items ADD COLUMN details TEXT;`,
 ];

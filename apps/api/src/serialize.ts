@@ -1,3 +1,4 @@
+import { readMoney, readDetails, readRule } from "@fakkarni/shared";
 import { currentHiddenFeatures } from "./analytics/funnel";
 import { hasPro } from "./billing/plan";
 import { knownTopics } from "@fakkarni/shared";
@@ -54,6 +55,9 @@ export function toWireItem(i: Item): WireItem {
     debt_direction: i.debtDirection,
     follow_up_at: isoOrNull(i.followUpAt),
     repeat_every_minutes: i.repeatEveryMinutes,
+    repeat_rule: readRule(i.repeatRule),
+    money: readMoney(i.money),
+    details: readDetails(i.details),
     alarm: i.alarm,
     place: i.place,
     place_on: i.placeOn === "leave" ? "leave" : i.placeOn === "arrive" ? "arrive" : null,

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { ChatAction } from "@fakkarni/shared";
+import type { RepeatRule } from "@fakkarni/shared";
 import type { ReplyLang } from "../pipeline/rules";
 
 /**
@@ -32,6 +33,8 @@ export type PendingPayload =
   | { kind: "delete_tracker"; trackerId: string }
   | { kind: "daftar_add"; otherName: string; direction: "owed_to_me" | "i_owe"; amount: number; note: string | null; circleId: string | null; otherUserId: string | null }
   | { kind: "daftar_settle" | "daftar_cancel"; entryId: string }
+  | { kind: "daftar_payment"; entryId: string; amount: number }
+  | { kind: "rotate_chore"; circleId: string | null; title: string; people: { name: string; user_id: string | null }[]; rule: RepeatRule }
   | { kind: "daftar_answer"; entryId: string; answer: "confirm" | "dispute" }
   | { kind: "task_answer"; taskId: string; answer: "accept" | "decline" }
   | { kind: "task_nudge" | "task_cancel"; taskId: string }
@@ -67,10 +70,16 @@ export type UndoPayload =
   | { kind: "daftar_entry"; entryId: string }
   | { kind: "task_remind"; taskId: string; remindAt: string | null }
   | { kind: "item_status"; itemId: string; status: "open" }
+  /** Part of a debt item paid back: the amount it had before. */
+  | { kind: "debt_amount"; itemId: string; amount: number; status: "open" | "done" }
   | { kind: "list_items"; listId: string; itemIds: string[] }
   | { kind: "list_undone"; listId: string; itemIds: string[] }
   /** What a forwarded message saved: Undo cancels those plans (only ones still open). */
-  | { kind: "items_cancel"; itemIds: string[] };
+  | { kind: "items_cancel"; itemIds: string[] }
+  /** A view pinned on Today from the chat: Undo takes it off. */
+  | { kind: "unpin_view"; viewId: string }
+  /** A template saved from the chat: Undo deletes it, or puts back the things it had. */
+  | { kind: "template"; templateId: string; previous: string[] | null };
 
 /** Cards for the wire, without the server-only fields. Tolerates anything stored (old rows: null). */
 export function wireActions(json: unknown): ChatAction[] {
@@ -229,6 +238,14 @@ export const LABEL = {
   noTask: (l: ReplyLang) => (l === "english" ? "I couldn't find that task" : "مالقيتش المهمة دي"),
   noDaftar: (l: ReplyLang, person?: string) =>
     person ? (l === "english" ? `Nothing open with ${person} in the Daftar or your debts` : `مفيش حاجة مفتوحة مع ${person} في الدفتر ولا في الديون`) : l === "english" ? "I couldn't find that in the Daftar" : "مالقيتهاش في الدفتر",
+  rotationAsk: (l: ReplyLang, title: string, people: string[], when: string) =>
+    l === "english" ? `Set «${title}» by turns: ${people.join(" → ")} · ${when}? Members get their turn in Zaki.` : `أعمل «${title}» بالدور: ${people.join(" ← ")} · ${when}؟ اللي على زكي هيوصله دوره.`,
+  rotationMade: (l: ReplyLang, title: string, first: string) => (l === "english" ? `«${title}» goes by turns · first: ${first}` : `«${title}» بالدور · أول دور: ${first}`),
+  paidPartAsk: (l: ReplyLang, person: string, paid: number, left: number) =>
+    l === "english" ? `Mark ${egp(l, paid)} from ${person} as paid back? ${egp(l, left)} left. They'll be told.` : `أعلّم إن ${egp(l, paid)} من ${person} اترجعوا؟ فاضل ${egp(l, left)}. هيوصله خبر.`,
+  paidPart: (l: ReplyLang, person: string, paid: number, left: number) =>
+    left > 0 ? (l === "english" ? `Paid back ${egp(l, paid)} with ${person} · ${egp(l, left)} left` : `اترجع ${egp(l, paid)} مع ${person} · فاضل ${egp(l, left)}`) : l === "english" ? `All paid back with ${person} 🎉` : `اترجع كله مع ${person} 🎉`,
+  paidTooMuch: (l: ReplyLang, person: string, left: number) => (l === "english" ? `Only ${egp(l, left)} is left with ${person}` : `الباقي مع ${person} ${egp(l, left)} بس`),
   debtClosed: (l: ReplyLang, person: string, cancelled: boolean) =>
     l === "english" ? `${cancelled ? "Removed" : "Marked paid"}: the debt with ${person}` : `${cancelled ? "اتشال" : "اتسدّد"} الدين مع ${person}`,
   splitMade: (l: ReplyLang, total: number, people: number, share: number) =>

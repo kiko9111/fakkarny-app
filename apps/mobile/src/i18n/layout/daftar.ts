@@ -2,6 +2,8 @@ import type { SameKeys } from "./shape";
 
 // Layout rebuild: the Daftar tab: Spending / People / Splits (owner: the daftar area). Reached as t.lay.daftar.<key>. Same keys in both languages.
 const ar = {
+  /** Part of a debt paid back: the row shows what is left, and this. */
+  paidOf: "اترجع {paid} من {total}",
   /** The switch's three parts: one word each. */
   spending: "مصاريف",
   people: "ناس",
@@ -36,6 +38,7 @@ const ar = {
 };
 
 const en: SameKeys<typeof ar> = {
+  paidOf: "{paid} of {total} paid back",
   spending: "Spending",
   people: "People",
   splits: "Splits",

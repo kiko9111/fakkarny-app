@@ -32,8 +32,8 @@ export function rankNeeds<N extends Pick<NeedRow, "kind" | "tone">>(rows: readon
 }
 
 /** A one-off plan whose every time passed more than an hour ago and is still open. */
-export function isLatePlan(item: Pick<Item, "remind_at" | "due_at" | "repeat_every_minutes">, now: Date): boolean {
-  if (item.repeat_every_minutes) return false;
+export function isLatePlan(item: Pick<Item, "remind_at" | "due_at" | "repeat_every_minutes"> & { repeat_rule?: Item["repeat_rule"] }, now: Date): boolean {
+  if (item.repeat_every_minutes || item.repeat_rule) return false;
   const times = [item.remind_at, item.due_at].flatMap((at) => {
     const ms = at ? Date.parse(at) : Number.NaN;
     return Number.isFinite(ms) ? [ms] : [];

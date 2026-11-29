@@ -39,6 +39,8 @@ import { linkTaskRoutes } from "./routes/link-tasks";
 import { listRoutes } from "./routes/lists";
 import { gameyaPageRoutes, gameyaRoutes } from "./routes/gameya";
 import { careRoutes } from "./routes/care";
+import { rotationRoutes } from "./routes/rotations";
+import { viewRoutes } from "./routes/views";
 import { sessionRoutes } from "./routes/session";
 import type { FriendModel } from "./ai/model";
 import type { PushSender } from "./proactive/push";
@@ -156,6 +158,8 @@ export function buildApp(opts: FastifyServerOptions = {}, deps: AppDeps = {}) {
     app.register(gameyaRoutes, { prisma, authenticate, publicUrl: deps.invites?.publicUrl, now: deps.now, push: deps.push });
     app.register(gameyaPageRoutes, { prisma, publicUrl: deps.invites?.publicUrl, storeUrl: deps.invites?.storeUrl, now: deps.now, push: deps.push });
     app.register(careRoutes, { prisma, authenticate, now: deps.now, push: deps.push });
+    app.register(rotationRoutes, { prisma, authenticate });
+    app.register(viewRoutes, { prisma, authenticate, now: deps.now });
     app.register(feedRoutes, { prisma, authenticate, now: deps.now, push: deps.push, requireSubscription: billing.requireSubscription });
     app.register(moneyRoutes, { prisma, authenticate, now: deps.now, push: deps.push });
     app.register(sessionRoutes, { prisma, authenticate, now: deps.now, model: deps.model, enabled: deps.sessionEnabled });

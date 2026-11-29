@@ -11,6 +11,9 @@ const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 function item(over: Partial<Item> & { id: string }): Item {
   return {
     user_id: "u",
+    repeat_rule: null,
+    money: null,
+    details: null,
     type: "reminder",
     title: "Call mom",
     due_at: null,

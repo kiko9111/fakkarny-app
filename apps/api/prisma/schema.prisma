@@ -149,6 +149,8 @@ model User {
   /// Daily news brief (shared/brief.ts): topic names ([] = off) and local "HH:MM".
   briefTopics        String[]        @default([]) @map("brief_topics")
   briefTime          String?         @map("brief_time")
+  /// Views pinned on Today ("every feature fully flexible" step 3): [{id, subject, period, person, section}].
+  pinnedViews        Json?           @map("pinned_views")
   /// A city id from packages/shared/src/local.ts (never an exact spot); null until picked.
   /// Sets currency, prayer times, holidays and the helpline country.
   city               String?
@@ -186,6 +188,8 @@ model User {
   gameyaSeats     GameyaMember[]     @relation("GameyaSeat")
   careMedsMade    CareMed[]          @relation("CareMedMaker")
   careMedsFor     CareMed[]          @relation("CareMedPerson")
+  rotations       Rotation[]
+  templates       Template[]
   careDosesMarked CareDose[]         @relation("CareDoseMarker")
   trackers        Tracker[]
   moneySections   MoneySection[]
@@ -267,6 +271,12 @@ model Item {
   followedUpAt       DateTime?      @map("followed_up_at")
   // Repeating reminder: minutes between occurrences; remindAt moves forward each time.
   repeatEveryMinutes Int?           @map("repeat_every_minutes")
+  /// A repeat rule (shared RepeatRule: weekdays, a day of the month, yearly, until, N times). Wins over repeatEveryMinutes.
+  repeatRule         Json?          @map("repeat_rule")
+  /// Money that comes with the reminder (shared ItemMoney): a recurring bill or a debt's instalment.
+  money              Json?
+  // Details on the plan ([{key, value}], code-read: a booking code, a phone, an address, "label: value").
+  details            Json?
   /// Place reminder: the words for the place ("the supermarket"). Coordinates never reach the server.
   place              String?
   /// "arrive" or "leave".
@@ -353,6 +363,7 @@ model Circle {
   moneySections MoneySection[]
   splits        Split[]
   careMeds      CareMed[]
+  rotations     Rotation[]
 
   @@map("circles")
 }
@@ -409,6 +420,8 @@ model DaftarEntry {
   // From the creator's side: owed_to_me = the other person owes the creator.
   direction    DebtDirection
   amount       Decimal       @db.Decimal(12, 2)
+  /// Paid back so far (2026-11-28): what is left is amount - paid. Settled when nothing is left.
+  paid         Decimal       @default(0) @db.Decimal(12, 2)
   currency     String        @default("EGP")
   note         String?
   status       DaftarStatus  @default(pending)
@@ -943,4 +956,47 @@ model CareDose {
 
   @@unique([medId, dueAt])
   @@map("care_doses")
+}
+
+// A chore that rotates between people ("الغسيل بالدور بين سارة وعمر كل يوم"), 2026-11-28.
+// Each time it comes round, the person whose turn it is hears it (a member: chat line + push;
+// anyone else: the creator is told whose turn it is). people: [{name, user_id}] in turn order.
+model Rotation {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  circleId   String?   @map("circle_id") @db.Uuid
+  title      String
+  people     Json
+  // Whose turn the next time is (index into people).
+  turn       Int       @default(0)
+  repeatRule Json      @map("repeat_rule")
+  timeZone   String    @map("time_zone")
+  nextAt     DateTime? @map("next_at")
+  active     Boolean   @default(true)
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @default(now()) @updatedAt @map("updated_at")
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  circle Circle? @relation(fields: [circleId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([circleId])
+  @@index([active, nextAt])
+  @@map("rotations")
+}
+
+/// Named checklists the user saved from the chat ("اعمل قالب لشنطة المدرسة: كراسات، أقلام"); using one makes its things as plans.
+model Template {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  name      String
+  items     Json
+  uses      Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, name])
+  @@map("templates")
 }
