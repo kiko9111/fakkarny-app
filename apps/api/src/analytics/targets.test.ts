@@ -74,8 +74,9 @@ describe.skipIf(!hasTestDb)("launch targets", () => {
         ev(a.id, "chat_intent", { intent: "act" }, ago(H - 30 * 60_000)), // 30 min later: not a follow-up
         ev(a.id, "ai_call", { cost_usd: 0.01 }, ago(D)),
         ev(b.id, "ai_call", { cost_usd: 0.5 }, ago(D)), // Pro: not counted
-        ev(a.id, "app:session_start", { crashed_last: false }, ago(D)),
-        ev(a.id, "app:session_start", { crashed_last: true }, ago(H)),
+        ev(a.id, "app:session_start", { crashed_last: false, update: "aaaa1111" }, ago(D - H)),
+        ev(a.id, "app:session_start", { crashed_last: true, update: "bbbb2222" }, ago(H)),
+        ev(b.id, "app:session_start", { update: "aaaa1111" }, ago(2 * H)),
         ev(a.id, "app:refresh_done", { ms: 300, ok: true }, ago(H)),
         ev(a.id, "app:refresh_done", { ms: 9000, ok: false }, ago(H)),
         ev(a.id, "app:chat_reply", { first: 800, total: 1500, brain: "cloud" }, ago(H)),
@@ -86,7 +87,10 @@ describe.skipIf(!hasTestDb)("launch targets", () => {
     expect(t.follow_up_7d).toEqual({ follow_ups: 1, act_turns: 3, share: 1 / 3 });
     expect(t.free_ai_30d.active_free_users).toBe(1);
     expect(t.free_ai_30d.per_user_usd).toBeCloseTo(0.01);
-    expect(t.crash_free_7d).toEqual({ sessions: 2, crashed: 1, share: 0.5 });
+    expect(t.crash_free_7d).toMatchObject({ sessions: 3, crashed: 1 });
+    expect(t.crash_free_7d.share).toBeCloseTo(2 / 3);
+    // b is still on the older update.
+    expect(t.update_reach_24h).toEqual({ phones: 2, newest: "bbbb2222", on_newest: 1, share: 0.5 });
     expect(t.fresh_data_24h).toEqual({ refreshes: 1, p50_ms: 300, p90_ms: 300 });
     expect(t.phone_reply_24h).toMatchObject({ turns: 1, first_p50_ms: 800, total_p90_ms: 1500 });
   });
