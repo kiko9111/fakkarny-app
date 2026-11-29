@@ -12,6 +12,8 @@ import { micPermission, startListening, stopListening, voiceModel, voiceReady } 
 export interface ChatInputHandle {
   /** Puts the "Remind me" starter in the box (unless something is typed) and brings the keyboard. */
   startReminder: () => void;
+  /** Puts these words in the box (replacing what is there) and brings the keyboard. */
+  fill: (text: string) => void;
 }
 
 // A text box will not take focus while the sheet's window is still leaving.
@@ -37,7 +39,11 @@ export const ChatInput = forwardRef<ChatInputHandle, { onSend: (text: string) =>
     setText((old) => withStarter(old, t.lay.chat.remindStarter));
     input.current?.focus();
   }, []);
-  useImperativeHandle(ref, () => ({ startReminder }), [startReminder]);
+  const fill = useCallback((words: string) => {
+    setText(words);
+    input.current?.focus();
+  }, []);
+  useImperativeHandle(ref, () => ({ startReminder, fill }), [startReminder, fill]);
   const openPlus = () => {
     // The keyboard goes first: under a sheet it would leave the list scrolled for a keyboard that is gone.
     Keyboard.dismiss();

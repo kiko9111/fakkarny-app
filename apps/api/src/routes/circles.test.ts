@@ -110,8 +110,9 @@ describe.skipIf(!hasTestDb)("circles and invites", () => {
 
     // Mona earned 7 Pro days for bringing a new signed-in friend.
     const me = (await app.inject({ method: "GET", url: "/me", headers: mona })).json().user;
-    expect(me.pro).toBe(true);
+    // GET /me reads Pro against the wall clock, not the test's clock: check the grant itself.
     expect(new Date(me.bonus_pro_until).toISOString()).toBe("2026-11-29T10:00:00.000Z");
+    expect(new Date(me.bonus_pro_until) > clock).toBe(true);
   });
 
   it("keeps circles private to their members and lets only the owner rename, remove or delete", async () => {

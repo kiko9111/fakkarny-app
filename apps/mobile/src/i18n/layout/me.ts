@@ -45,6 +45,7 @@ const ar = {
   howZakiTalks: "كلام زكي",
   yourDay: "يومك",
   direct: "فكّرني بوضوح",
+  coachTips: "نصايح أطلب بيها أحسن",
 
   /** Reminders and alarms. */
   alarmsNone: "مفيش منبّهات",
@@ -137,6 +138,7 @@ const en: SameKeys<typeof ar> = {
   howZakiTalks: "How Zaki talks",
   yourDay: "Your day",
   direct: "Remind me plainly",
+  coachTips: "Tips to ask better",
 
   alarmsNone: "No alarms yet",
 

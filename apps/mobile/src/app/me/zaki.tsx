@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { coachOn, setCoachOn } from "@/chat/coach-store";
 import { StyleSheet, View } from "react-native";
 import { Stack } from "expo-router";
 import { t } from "@/i18n";
@@ -20,6 +21,7 @@ export default function ZakiAndMeScreen() {
   const [name, setName] = useState(user?.name ?? "");
   const [wake, setWake] = useState(user?.wake_time ?? "");
   const [sleep, setSleep] = useState(user?.sleep_time ?? "");
+  const [tips, setTips] = useState(coachOn);
 
   const saveName = () => {
     const next = name.trim() || null;
@@ -71,6 +73,14 @@ export default function ZakiAndMeScreen() {
           onChange={(v) => {
             prefs.set("always_direct", v ? "1" : "0");
             void save({ always_direct: v });
+          }}
+        />
+        <SwitchRow
+          label={m.coachTips}
+          value={tips}
+          onChange={(v) => {
+            setCoachOn(v);
+            setTips(v);
           }}
         />
       </FieldGroup>
