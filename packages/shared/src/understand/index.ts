@@ -306,7 +306,7 @@ function cleanWord(orig: string, script: Script): string {
   return orig;
 }
 
-const TITLE_DROP_AR = /^(زكي|يازكي|فكرني|فكريني|ذكرني|نبهني|عندي|عندنا|لازم|محتاج|محتاجه|عايز|عايزه|ناوي|ناويه|هروح|هعدي|انا|ان|اني|إن|إني|يوم|الساعه|الساعة|ساعه|بتاع|بتاعت|بتاعي|بتاعتي|ميعاد|موعد|ده|دي|دا|كمان|بعد|قبل|و|في|من|على|علي|عن|مع|ل|ب|بس|يا|خلاص|اعملي|اعمل|حط|سجل|منبه|منبّه|صحيني|اشوف|عشان|علشان|يعني|اوي|شويه|جدا|يتدفع|تتدفع)$/;
+const TITLE_DROP_AR = /^(زكي|يازكي|فكرني|فكريني|ذكرني|نبهني|عندي|عندنا|لازم|محتاج|محتاجه|عايز|عايزه|ناوي|ناويه|هروح|هعدي|انا|ان|اني|إن|إني|يوم|الساعه|الساعة|ساعه|بتاع|بتاعت|بتاعي|بتاعتي|ميعاد|موعد|ده|دي|دا|كمان|بعد|قبل|و|في|من|على|علي|عن|مع|ل|ب|بس|يا|خلاص|اعملي|اعمل|حط|سجل|منبه|منبّه|صحيني|اشوف|عشان|علشان|يعني|اوي|شويه|جدا|يتدفع|تتدفع|بص|كده|الصبح|بالليل)$/;
 const TITLE_DROP_FR = /^(zaki|zakii|fakarny|fakkarny|fkrny|fakarni|fakkarni|3andy|3andi|3ndy|lazem|lazm|me7tag|3ayez|3ayza|ha|h|hroo7|hro7|ana|yom|el|al|sa3a|elsa3a|bta3|bta3t|bta3ty|bta3y|ma3ad|m3ad|da|dy|de|kaman|ba3d|abl|w|fe|fel|men|3ala|3al|b|bel|l|lel|le|ya|5alas|keda|ba2a|3ashan|ghareeb|gedan|awi|shwaya|yetedfe3|tetedfe3|sa7eeny|monabeh|mnabeh)$/i;
 const TITLE_DROP_EN = /^(zaki|i|i'm|im|i've|me|my|you|your|the|a|an|to|of|for|on|at|in|by|is|are|am|be|was|it|its|and|or|with|about|please|pls|just|really|need|needs|have|has|had|remind|reminder|don't|dont|let|forget|should|must|got|gotta|going|will|would|can|could|that|this|up|hopefully|finally|again|ugh|so|some|sometime|soon|next|every|then|also|there|late|fee|if|miss|weird|making|noise|is|due|coming|book)$/i;
 
@@ -454,7 +454,7 @@ function splitRequests(text: string): string[] {
     let rest = fold(p);
     for (const [a, b] of [...w.spans].sort((x, y) => y[0] - x[0])) rest = rest.slice(0, a) + rest.slice(b);
     rest = rest.replace(R(`${B}(?:${REMIND})${E}`, "giu"), " ");
-    if (!/\p{L}{2,}/u.test(rest.replace(/(?<![\p{L}])(at|on|in|the|في|الساعه|el|sa3a|me|و|w)(?![\p{L}])/giu, ""))) {
+    if (!/\p{L}{2,}/u.test(rest.replace(/(?<![\p{L}])(at|on|in|the|في|الساعه|el|sa3a|me|و|w|بعد|قبل|ba3d|abl|after|before|كده|keda|الليل|بالليل)(?![\p{L}])/giu, ""))) {
       cleaned.splice(i, 2, `${p} ${cleaned[i + 1]}`);
       i--;
     }
@@ -755,7 +755,7 @@ function handleClause(text: string, input: UnderstandInput, out: Understood, cha
   }
 
   // ---- split the bill ----
-  if (has(t, "قسم|قسملي|اقسم|قسّم|نقسم|نقسمها|هنقسم|قسمها|قسموا|احسب|احسبها|split|2asem|2assem|e2sem|2sem|2asemly|ne2sem|n2sem|e7seb|e7sebha|2asmo") && !has(t, "قسم جديد|ميزانيه|ميزانيته|ميزانيتها|budget|section|اعمل قسم|افتح قسم")) {
+  if (has(t, "قسم|قسمه|قسميه|قسمهم|قسملي|اقسم|قسّم|نقسم|نقسمها|هنقسم|قسمها|قسموا|احسب|احسبها|split|2asem|2assem|e2sem|2sem|2asemly|ne2sem|n2sem|e7seb|e7sebha|2asmo") && !has(t, "قسم جديد|ميزانيه|ميزانيته|ميزانيتها|budget|section|اعمل قسم|افتح قسم")) {
     const paidShare = has(t, "نصيبه|نصيبها|share|naseebo|naseebha");
     if (paidShare) {
       const who = findMember(t, input) ;
@@ -931,7 +931,7 @@ function daftarIntent(t: Toks, text: string, input: UnderstandInput, script: Scr
   }
   // Settled: "طارق رجعلي الفلوس", "Hassan paid me back", "رجعت لأحمد فلوسه", "محمود دفع الفلوس".
   const paidMe = has(t, "raga3ly|raga3li|ragga3ly|rag3ly el|رجعلي|رجعتلي|رجع لي|رجعهم|دفعلي|دفع الفلوس|دفعت الفلوس|سدد|paid me back|paid me|gave me back|returned|paid back|rag3li|rag3ly|rag3etly|rag3etli|rag3itly|gave me back|dafa3ly|dafa3 el felous");
-  const iPaid = (has(t, "اديت|اديته|اديتها|اديتله|اديتلها|edeet|adeet|edeto|adeto") && has(t, "فلوسه|فلوسها|حقه|حقها|felouso|felousha|7a2o|7a2aha")) || (has(t, "رجعت|rag3t") && has(t, money)) || has(t, "رجعتله|رجعتلها|سددت|i paid back|i returned|paid him back|paid her back|rag3tlo|rag3tlaha");
+  const iPaid = (has(t, "اديت|اديته|اديتها|اديتله|اديتلها|edeet|adeet|edeto|adeto") && has(t, "فلوسه|فلوسها|حقه|حقها|felouso|felousha|7a2o|7a2aha")) || (has(t, "رجعت|rag3t") && (has(t, money) || /[\d٠-٩]/.test(text))) || has(t, "رجعتله|رجعتلها|سددت|i paid back|i returned|paid him back|paid her back|rag3tlo|rag3tlaha");
   // "ليه عندي ٣٠٠" is "I hold 300 of his", not "why".
   const question = /[?؟]\s*$/.test(text) || (has(t, QUESTION + "|howa|هو انا|wala la2|ولا لا") && !has(t, "ليه عندي|ليها عندي|leeh 3andy|leeha 3andy|lih 3andy"));
   // Any pay word with the person of an open entry: "khalas sherif dafa3", "عم سيد دفع ال ٢٠٠", "paid Um Ali back".
@@ -1128,7 +1128,7 @@ function parseDebt(t: Toks, text: string, script: Script): Debt | null {
   i = idxOf(/\b(5ad|5adet|5adt|akhad|estalaf|estalafet|esstalaf)\b/i);
   if (i > 0 && !/^(ana)$/.test(t.f[i - 1]!)) {
     const p = tokensBefore(i, 1);
-    if (p && /^[a-z]+$/i.test(p)) return { person: person(p), amount: amountOf(/(hayedfa3|hatedfa3|hayrag3)/i), direction: "owed_to_me", loose: true };
+    if (p && /^[a-z\p{Script=Arabic}]+$/iu.test(p)) return { person: person(p), amount: amountOf(/(hayedfa3|hatedfa3|hayrag3)/i), direction: "owed_to_me", loose: true };
   }
   m = /\b(?:salaft|sallaft|salaf|edeet|adeet|edeit)\s+([a-z]+)\b/i.exec(text);
   if (m && !/^(el|men|felous|flos)$/i.test(m[1]!)) return { person: person(m[1]!), amount: amountOf(), direction: "owed_to_me" };
@@ -1240,6 +1240,12 @@ function taskIntent(t: Toks, text: string, input: UnderstandInput, script: Scrip
  * tonight", "عايزة ياسين يغسل العربية الجمعة", "رانيا عليها تجيب التورتة".
  */
 function implicitTask(t: Toks, text: string, input: UnderstandInput, script: Script, out: Understood): boolean {
+  // "حد يودي الهدوم المكوجي": a job for someone in the family, nobody named: ask who.
+  if (script !== "english" && /^(?:حد|مين)\s+[يت]\p{L}{2,}/u.test(fold(text).trim()) && !/^(?:حد|مين)\s+(?:يعرف|تعرف|يفتكر|يقدر|يقول|يحب|يكون|يبقي|يشوف|يجي|يرد|يساعدني|ينصحني|يرشحلي)(?![\p{L}])/u.test(fold(text).trim()) && !NOT_A_JOB.test(fold(text).trim().split(/\s+/)[1] ?? "") && !/[?؟]/.test(text) && members(input).length) {
+    out.ask = "person";
+    out.askAbout = text.trim().replace(/^\S+\s+/, "");
+    return true;
+  }
   const who = findMember(t, input);
   if (!who) return false;
   const i = who.i;
@@ -1727,7 +1733,7 @@ function reminderIntent(t: Toks, text: string, input: UnderstandInput, script: S
   // "ناوي أشرب مية كتير النهارده": an intention about a tracked habit, not a task.
   if (!hasTime && (!w.date || w.date === now.local.slice(0, 10)) && !remind && has(t, "ناوي|ناويه|نفسي|هحاول|na2wy|hawel|i'll try|i plan|planning to|going to try") && TRACKER_WORDS.some((x) => has(t, x.words))) return;
   // Nothing to do here: plain talk with no time and no request.
-  if (!hasTime && !remind && !oblige && !alarm && !w.vague && !(appt && having) && !(w.date && futureVerb) && !(w.date && !chained && !multi && hasP(t, "عيد ميلاد|birthday|3eed melad|عيد جواز|anniversary"))) return;
+  if (!hasTime && !remind && !oblige && !alarm && !w.vague && !(appt && having) && !(w.date && futureVerb) && !(w.date && !chained && !multi && hasP(t, "عيد ميلاد|birthday|3eed melad|عيد جواز|anniversary|فرح|خطوبه|كتب كتاب|سبوع|عزا|عزاء|wedding|engagement|fara7|5otoba|katb ketab"))) return;
   // A time anchored to something we can't compute ("after the dawn prayer"): ask.
   if (!hasTime && (alarm || (remind && !w.date && !w.vague))) {
     out.ask = "time";
