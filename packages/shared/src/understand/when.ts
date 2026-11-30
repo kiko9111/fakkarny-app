@@ -302,6 +302,7 @@ export function parseWhen(f: string, now: Now): WhenResult {
       [AM.replace(/\|am\|a\\\.m\\\.\?/, ""), { h: 9, m: 0 }],
       [NOON, { h: 12, m: 0 }],
       ["العصر|el ?3asr|3asr|afternoon|بعد الضهر", { h: 16, m: 0 }],
+      ["بعد العشا|بعد العشاء|ba3d el ?3esha|after isha", { h: 20, m: 0 }],
       ["evening|المسا|بالمسا|المغرب|bel ?masa|el ?maghrib", { h: 19, m: 0 }],
       ["بالليل|بليل|belel|bel ?leil|bel ?lel|tonight|night", { h: 21, m: 0 }],
     ];
@@ -326,7 +327,7 @@ export function parseWhen(f: string, now: Now): WhenResult {
 // never before a unit ("3 kobayat", "٥ جنيه", "10 pages").
 const BARE_REMIND = "فكرني|فكريني|ذكرني|نبهني|صحيني|fakarny|fakkarny|fkrny|fakarni|fakrny|sa7eeny|sa7eny|remind me|wake me";
 // "فكرني على ٧" / "fakkarny 3al 7": "on" before the hour, only right after a remind verb (else "قسم على 3" would be a time).
-const BARE_BEFORE = `(?:${BARE_REMIND})\\s+(?:على|علي|ع|3al|3ala|3la)|(?:الصبح|الضهر|العصر|المغرب|بالليل|el ?sob7|el ?dohr|el ?3asr|bel ?leil)\\s+(?:كده\\s+|keda\\s+)?(?:على|علي|ع|3al|3ala|3la)|${TOMORROW}|${AFTER_TOMORROW}|${TODAY}|${WD}|فكرني|فكريني|ذكرني|نبهني|صحيني|منبه|fakarny|fakkarny|fkrny|fakarni|fakrny|sa7eeny|sa7eny|sa7any|mnabeh|monabeh|remind me|wake me|alarm`;
+const BARE_BEFORE = `(?:${BARE_REMIND}|${TOMORROW}|${AFTER_TOMORROW}|${TODAY}|${WD})\\s+(?:على|علي|ع|3al|3ala|3la|حوالي|حوالى|7awaly|7awali|around|at around|about)|(?:الصبح|الضهر|العصر|المغرب|بالليل|el ?sob7|el ?dohr|el ?3asr|bel ?leil)\\s+(?:كده\\s+|keda\\s+)?(?:على|علي|ع|3al|3ala|3la)|${TOMORROW}|${AFTER_TOMORROW}|${TODAY}|${WD}|فكرني|فكريني|ذكرني|نبهني|صحيني|منبه|fakarny|fakkarny|fkrny|fakarni|fakrny|sa7eeny|sa7eny|sa7any|mnabeh|monabeh|remind me|wake me|alarm`;
 const BARE_UNIT = "جنيه|ج|جنية|ريال|دولار|pounds?|egp|le|\\$|كوبايه|كوبايات|كوباية|kobaya|kobayat|glass|glasses|cups?|صفحه|صفحات|saf7a|saf7at|pages?|مرات|marat|times|ايام|يوم|days?|اسابيع|weeks?|شهور|months?|ساعه|ساعات|sa3a|sa3at|hours?|دقيقه|دقايق|d2aye2|da2aye2|minutes?|mins?|كيلو|kilo|kg|km|افراد|اشخاص|people|persons|عيال|wlad|ولاد|حاجات|حاجه|items?|%";
 function bareHour(f: string, out: WhenResult, nightContext: boolean) {
   const r = re(

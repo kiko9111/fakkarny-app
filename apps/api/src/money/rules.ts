@@ -116,7 +116,7 @@ const INCOME = /(?:^|\s)(?:قبضت|اتقبضت|خدت مرتبي|نزل الم
 const CATEGORIES: Record<string, string[]> = {
   food: ["اكل", "الاكل", "akl", "el akl", "food", "groceries", "grocery", "سوبر ماركت", "السوبر ماركت", "سوبرماركت", "supermarket", "خضار", "لحمه", "فراخ", "بقاله", "عيش", "طلبات", "غدا", "عشا", "فطار", "مطعم", "restaurant", "lunch", "dinner"],
   fuel: ["بنزين", "البنزين", "banzeen", "benzeen", "banzin", "fuel", "gas", "petrol", "مواصلات", "المواصلات", "اوبر", "uber", "تاكسي", "taxi", "careem", "كريم باص"],
-  school: ["مدرسه", "المدرسه", "للمدرسه", "مدارس", "المدارس", "school", "madrasa", "el madrasa", "دروس", "درس", "كورس", "courses", "course", "tuition", "مصاريف المدرسه", "كتب", "books"],
+  school: ["مدرسه", "المدرسه", "للمدرسه", "مدارس", "المدارس", "school", "madrasa", "el madrasa", "دروس", "درس", "كورس", "courses", "course", "tuition", "مصاريف المدرسه", "كتب", "books", "مصاريف الباص", "باص المدرسه", "اشتراك الباص", "school bus", "bus fees"],
   health: ["علاج", "دوا", "الدوا", "ادويه", "دكتور", "الدكتور", "تحاليل", "التحاليل", "اشعه", "صيدليه", "الصيدليه", "pharmacy", "medicine", "doctor", "dawa", "doctor visit", "lab", "tests"],
   bills: ["فاتوره", "فواتير", "نت", "النت", "كهربا", "الكهربا", "مياه", "المياه", "غاز", "الغاز", "تليفون", "موبايل", "رصيد", "internet", "electricity", "bill", "bills"],
   salary: ["مرتب", "المرتب", "مرتبي", "salary", "mortab", "el mortab", "دخل", "income"],
