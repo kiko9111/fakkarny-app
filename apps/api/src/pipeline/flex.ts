@@ -112,7 +112,7 @@ function amounts(text: string): { value: number; at: number; before: string }[] 
   return out;
 }
 
-const PAY = /رجع|رجعلي|رجعتلي|رجعت|دفع|دفعت|دفعتله|دفعتلها|دفعتلي|ادفعت|ادالي|اداني|اديت|اديته|اديتها|اديتله|ادتني|سدد|سددت|edany|edani|eday|edeet|adeet|edetlo|raga3|rag3|dafa3|paid|gave|returned|repaid|sadad/;
+const PAY = /رجع|رجعلي|رجعتلي|رجعت|دفع|دفعت|دفعتله|دفعتلها|دفعتلي|ادفعت|ادالي|اداني|اديت|اديته|اديتها|اديتله|ادتني|سدد|سددت|edany|edani|eday|edeet|edet|edit|adeet|edetlo|raga3|rag3|dafa3|paid|gave|returned|repaid|sadad/;
 const PART = /من ال|من الـ|جزء|حته|الباقي|باقي|لسه|of the|out of|so far|still owes|still|left|the rest|part of|mn el|men el|من اللي|من الفلوس|من فلوس|of what/;
 /** Paying is in the past: "هترجعهم بكرة", "لازم أرجع", "will pay" are plans, not payments. */
 const LATER = /(?:^|\s)(?:هرجع|هترجع|هيرجع|حرجع|حترجع|حيرجع|ارجع|يرجع|ترجع|هدفع|هيدفع|هتدفع|ادفع|يدفع|تدفع|هسدد|هيسدد|اسدد|يسدد|لازم|المفروض|will|going to|have to|need to|must|should|has to|hayraga3|haraga3|hadfa3|hayedfa3|lazem|bokra|بكره|بكرة)(?=\s|$)/;
@@ -146,7 +146,7 @@ function payment(a: Actions, input: FlexInput): Actions | null {
 
 // ---------- instalments ----------
 
-const OVER = /(?:علي|على|3ala|over|ala)\s+\S+\s+(?:شهور|اشهر|اقساط|مرات|دفعات|months|instalments|installments|payments|shohor|a2sat)|اقساط|instalments|installments|كل شهر|a month|per month|monthly|kol shahr/;
+const OVER = /(?:علي|على|3ala|over|ala)\s+\S+\s+(?:شهور|اشهر|اقساط|مرات|دفعات|months|instalments|installments|payments|shohor|a2sat)|اقساط|instalments|installments|كل شهر|a month|per month|monthly|kol shahr|(?:علي|على|3ala)\s+(?:شهرين|shahrein|shahreen)/;
 const COUNT_WORDS: Record<string, number> = { اتنين: 2, تلات: 3, تلاته: 3, ثلاث: 3, ثلاثه: 3, اربع: 4, اربعه: 4, خمس: 5, خمسه: 5, ست: 6, سته: 6, سبع: 7, تمن: 8, تسع: 9, عشر: 10, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12 };
 const countOf = (w?: string) => (w ? (/^\d+$/.test(w) ? +w : (COUNT_WORDS[w] ?? null)) : null);
 
@@ -169,6 +169,11 @@ function instalments(start: Actions, input: FlexInput): Actions | null {
     }
   }
   const card = (a.app_actions ?? []).find((x) => x.kind === "daftar_add" && x.person && x.amount);
+  // An open debt paid over months ("كريم هيرجع الألف على شهرين"): the debt the message names.
+  if (!debtItem && !card && OVER.test(f)) {
+    const open = input.openItems.find((o) => o.type === "debt" && o.debt_person && o.debt_amount && mentions(input.text, o.debt_person));
+    if (open) debtItem = { type: "debt", title: open.title, debt: { person: open.debt_person!, amount: open.debt_amount!, direction: open.debt_direction ?? "owed_to_me" } };
+  }
   let person = debtItem?.debt?.person ?? card?.person;
   if (person && /^\d+$/.test(person)) person = input.text.match(/(?:^|\s)(?:من|men|mn|from|لـ|to)\s*([\p{L}][\p{L}\s]{1,20}?)(?=\s+(?:\d|ه|ه?ر?جع|هسدد|will|he|she|paying|على|3ala|over))/u)?.[1]?.trim() ?? person;
   const total = debtItem?.debt?.amount ?? card?.amount ?? null;
@@ -178,6 +183,7 @@ function instalments(start: Actions, input: FlexInput): Actions | null {
   let each: number | null = null;
   const over = f.match(/(?:^|\s)(?:علي|على|ع|3ala|over|in|ala)\s+(\d{1,2}|[^\s]+)\s+(?:شهور|اشهر|شهر|اقساط|قسط|مرات|دفعات|months?|instalments?|installments?|payments?|shohor|shhor|a2sat|marat)/);
   if (over) count = countOf(over[1]);
+  if (!count && /(?:علي|على|3ala|over)\s+(?:شهرين|shahrein|shahreen)/.test(f)) count = 2;
   const monthly = f.match(/(\d{1,2})\s+(?:monthly\s+)?(?:instalments?|installments?|payments?|اقساط|قسط|a2sat)/);
   if (!count && monthly) count = +monthly[1]!;
   if (!count && /(?:علي|على|3ala|over)\s+(?:سنه|a year|sana|one year)/.test(f)) count = 12;
