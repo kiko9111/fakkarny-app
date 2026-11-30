@@ -306,9 +306,9 @@ function cleanWord(orig: string, script: Script): string {
   return orig;
 }
 
-const TITLE_DROP_AR = /^(زكي|يازكي|فكرني|فكريني|ذكرني|نبهني|عندي|عندنا|لازم|محتاج|محتاجه|عايز|عايزه|ناوي|ناويه|هروح|هعدي|انا|ان|اني|إن|إني|يوم|الساعه|الساعة|ساعه|بتاع|بتاعت|بتاعي|بتاعتي|ميعاد|موعد|ده|دي|دا|كمان|بعد|قبل|و|في|من|على|علي|عن|مع|ل|ب|بس|يا|خلاص|اعملي|اعمل|حط|سجل|منبه|منبّه|صحيني|اشوف|عشان|علشان|يعني|اوي|شويه|جدا|يتدفع|تتدفع|بص|كده|الصبح|بالليل)$/;
+const TITLE_DROP_AR = /^(زكي|يازكي|فكرني|فكريني|ذكرني|نبهني|عندي|عندنا|لازم|محتاج|محتاجه|عايز|عايزه|ناوي|ناويه|هروح|هعدي|انا|ان|اني|إن|إني|يوم|الساعه|الساعة|ساعه|بتاع|بتاعت|بتاعي|بتاعتي|ميعاد|موعد|ده|دي|دا|كمان|بعد|قبل|و|في|من|على|علي|عن|مع|ل|ب|بس|يا|خلاص|اعملي|اعمل|حط|سجل|منبه|منبّه|صحيني|اشوف|عشان|علشان|يعني|اوي|شويه|جدا|يتدفع|تتدفع|بص|كده|الصبح|بالليل|العشا|العشاء|حوالي)$/;
 const TITLE_DROP_FR = /^(zaki|zakii|fakarny|fakkarny|fkrny|fakarni|fakkarni|3andy|3andi|3ndy|lazem|lazm|me7tag|3ayez|3ayza|ha|h|hroo7|hro7|ana|yom|el|al|sa3a|elsa3a|bta3|bta3t|bta3ty|bta3y|ma3ad|m3ad|da|dy|de|kaman|ba3d|abl|w|fe|fel|men|3ala|3al|b|bel|l|lel|le|ya|5alas|keda|ba2a|3ashan|ghareeb|gedan|awi|shwaya|yetedfe3|tetedfe3|sa7eeny|monabeh|mnabeh)$/i;
-const TITLE_DROP_EN = /^(zaki|i|i'm|im|i've|me|my|you|your|the|a|an|to|of|for|on|at|in|by|is|are|am|be|was|it|its|and|or|with|about|please|pls|just|really|need|needs|have|has|had|remind|reminder|don't|dont|let|forget|should|must|got|gotta|going|will|would|can|could|that|this|up|hopefully|finally|again|ugh|so|some|sometime|soon|next|every|then|also|there|late|fee|if|miss|weird|making|noise|is|due|coming|book)$/i;
+const TITLE_DROP_EN = /^(zaki|i|i'm|im|i've|me|my|you|your|the|a|an|to|of|for|on|at|in|by|is|are|am|be|was|it|its|and|or|with|about|please|pls|just|really|need|needs|have|has|had|remind|reminder|don't|dont|let|forget|should|must|got|gotta|going|will|would|can|could|that|this|up|hopefully|finally|again|ugh|so|some|sometime|soon|next|every|then|also|there|late|fee|if|miss|weird|making|noise|is|due|coming|book|around|ish)$/i;
 
 function titleOf(t: Toks, script: Script, from = 0, to = t.orig.length): string {
   const words: string[] = [];
@@ -316,14 +316,16 @@ function titleOf(t: Toks, script: Script, from = 0, to = t.orig.length): string 
     if (t.used[i]) continue;
     const o = t.orig[i]!;
     if (/^[,،!?؟;()"“”«».:]+$/.test(o)) continue;
-    if (/^\d+([.:]\d+)?$/.test(fold(o))) continue;
+    if (/^\d+([.:/]\d+)?$/.test(fold(o))) continue;
     const f = fold(o);
+    // A notice's own words ("تم تأكيد حجزكم", "نذكركم بموعدكم", "Reminder:") are not the plan.
+    if (/^(?:تم|تاكيد|حجزكم|حجزك|نذكركم|بموعدكم|موعدكم|ميعادكم|مساء|مساءا|صباحا|reminder:?|nov|dec|jan)$/i.test(f.replace(/[:.]$/, ""))) continue;
     if (script === "arabic" && TITLE_DROP_AR.test(f)) continue;
     if (script === "franco" && (TITLE_DROP_FR.test(f) || TITLE_DROP_EN.test(f))) continue;
     if (script === "english" && TITLE_DROP_EN.test(f)) continue;
     words.push(cleanWord(o, script));
   }
-  return words.join(" ").replace(/\s+/g, " ").trim().slice(0, 60);
+  return words.join(" ").replace(/\s+/g, " ").trim().replace(/\s*[:：]$/, "").slice(0, 60);
 }
 
 // ======================================================================================
@@ -332,6 +334,8 @@ function titleOf(t: Toks, script: Script, from = 0, to = t.orig.length): string 
 
 const REMIND = "remember to|need to remember|افتكر|aftekr|aftker|tfakarny|tfkrny|tfakkarny|tefakarny|tfakarni|تفكرني|تفكريني|فكرني|فكريني|ذكرني|ذكريني|نبهني|نبهيني|متنسانيش|متخلينيش انسي|fakarny|fakkarny|fkrny|fakarni|fakkarni|fakrny|remind me|remind|don't let me forget|dont let me forget|don't forget|reminder";
 const OBLIGE = "is due|are due|due on|due by|لازم|محتاج اني|محتاج|محتاجه|ناوي|ناويه|مفروض|المفروض|lazem|lazm|me7tag|na2wy|el mafroud|need to|have to|has to|must|should|gotta|got to|i need|need";
+/** Words of a notice someone else sent (a clinic, a school): an appointment of the user's even with no "I have". */
+const NOTICE = /(?<![\p{L}])(?:تم تاكيد|تاكيد حجز|حجزكم|حجزك|موعدكم|بموعدكم|ميعادكم|نذكركم|نود تذكيركم|نحيطكم|امتحان|اختبار|reminder:|appointment|your booking|is confirmed|has been confirmed|exam|field trip|school trip)(?![\p{L}])/iu;
 const APPT = "عيد ميلاد|عيد جواز|birthday|anniversary|3eed melad|3id milad|دكتور|الدكتور|دكتوره|ميعاد|موعد|كشف|اجتماع|ميتنج|امتحان|انترفيو|مقابله|فرح|درس|تمرين|طياره|رحله|سفر|doctor|doktor|dentist|dermatologist|appointment|meeting|exam|interview|flight|class|lesson|training|mo2abla|tayara|emte7an|kashf|dars|tamreen";
 const FOLLOW = "دكتور|الدكتور|دكتوره|كشف|امتحان|انترفيو|مقابله|doctor|doktor|dentist|dermatologist|exam|interview|mo2abla|emte7an|kashf|asnan|سنان|اسنان";
 const IMPORTANT = "دوا|الدوا|دواء|علاج|dawa|pill|pills|medicine|meds|antibiotic|insulin|انسولين|طياره|طيارتي|رحله|flight|tayara|امتحان|امتحاني|exam|emte7an|انترفيو|interview|مقابله|mo2abla|غرامه|gharama|late fee|هيفصل|هيقطع|deadline|urgent|ضروري|مهم|بوتاجاز|البوتاجاز|الفرن|الغاز|botagaz|el forn|stove|oven|the gas";
@@ -421,8 +425,10 @@ export function understand(input: UnderstandInput): Understood {
   }
 
   // 2. Several requests in one message: "سجل ٢٠٠ أكل وفكرني بالدكتور بكرة ٦".
-  let parts = splitRequests(text);
-  if (parts.length === 1) parts = looseSplit(text, input) ?? parts;
+  // A clinic's or school's notice ("تم تأكيد حجزكم…", "Reminder: school trip…, bring lunch") is one plan.
+  const notice = NOTICE.test(fold(text));
+  let parts = notice ? [text] : splitRequests(text);
+  if (parts.length === 1 && !notice) parts = looseSplit(text, input) ?? parts;
   parts.forEach((part, i) => handleClause(part, input, out, i > 0, parts.length > 1));
   if (!out.create_items.length && !out.update_items.length && !out.app_actions.length && !out.save_memories.length && !out.ask) out.chat = true;
   return out;
@@ -494,6 +500,9 @@ const DAY_WORD = /(بعد بكره|ba3d bokra|بكره|بكرة|bokra|tomorrow|�
 function looseSplit(text: string, input: UnderstandInput): string[] | null {
   if (text.length > 400) return null;
   const names = members(input);
+  // "Laila has piano at 5, Tamer drives her" is one job, not an event and a job.
+  const drive = DRIVES.exec(text);
+  if (drive && names.some((m) => sameName(drive[3]!, m.name))) return null;
   const atoms = text
     .split(/\s*[،,;]\s*(?:و\s*|w\s+|and\s+)?|\s+(?:and|w|و)\s+|\s+(?=و[\p{L}\p{Nd}])/u)
     .map((a) => a.trim())
@@ -1184,7 +1193,7 @@ function taskIntent(t: Toks, text: string, input: UnderstandInput, script: Scrip
     return true;
   }
   // Assign: "قول لعمر يرتب أوضته", "خلي ليلى تحل واجب", "ask Mona to buy milk", "2ol l mona tgeeb".
-  const ask = find(t, "قول|قوله|قولها|قولي ل|قولي|خلي|خليه|خليها|اطلب من|ask|tell|get|have|give|2ol l|2ol le|2ol|5ali|5aly|otlob men|e2ol");
+  const ask = find(t, "قول|قوله|قولها|قولي ل|قولي|خلي|خليه|خليها|اطلب من|ask|tell|get|have|give|2ol l|2ol le|2ol|2oly|2oli|5ali|5aly|khali|khaly|otlob men|e2ol");
   if (!ask) return implicitTask(t, text, input, script, out);
   const askTok = t.starts.findIndex((s) => s >= ask.index);
   // The person right after the verb.
@@ -1205,7 +1214,7 @@ function taskIntent(t: Toks, text: string, input: UnderstandInput, script: Scrip
     // "قول لسامح يجيب" with someone not in any circle: ask who that is.
     const looksLikeName = /^ل\p{L}{2,}/u.test(t.orig[askTok]! === "قول" ? nextWord : t.orig[askTok]!) || (/^(ask|tell)$/i.test(t.orig[askTok]!) && /^[A-Z]/.test(nextWord));
     // Franco "2ol l ahmed yegeeb…": the name comes after l / le / li.
-    const francoName = /^(2ol|e2ol|5ali|5aly)$/i.test(t.orig[askTok]!) && /^(l|le|li)$/i.test(nextWord) ? t.orig[askTok + 2] : undefined;
+    const francoName = /^(2ol|2oly|2oli|e2ol|5ali|5aly|khali|khaly)$/i.test(t.orig[askTok]!) && /^(l|le|li)$/i.test(nextWord) ? t.orig[askTok + 2] : undefined;
     if ((looksLikeName || (francoName && /^[a-z0-9]{3,}$/i.test(francoName) && !TITLE_DROP_FR.test(fold(francoName)) && !TITLE_DROP_EN.test(fold(francoName)))) && t.orig.length >= 3 && !has(t, "اني|إني|eny|i'm|im")) {
       out.ask = "person";
       out.askAbout = francoName ? FRANCO_WORDS[fold(francoName)] ?? cap(francoName) : nextWord.replace(/^ل/, "");
@@ -1246,6 +1255,17 @@ function implicitTask(t: Toks, text: string, input: UnderstandInput, script: Scr
     out.askAbout = text.trim().replace(/^\S+\s+/, "");
     return true;
   }
+  // "Laila has piano at 5, Tamer drives her": the job is the second person's, at the first one's time.
+  const drive = script === "english" ? DRIVES.exec(text) : null;
+  const driver = drive ? members(input).find((x) => sameName(drive[3]!, x.name)) : undefined;
+  if (drive && driver) {
+    const w = parseWhen(text, { local: input.nowLocal });
+    const event = drive[2]!.replace(/\s+(?:at|on|tomorrow|today)\b.*$/i, "").trim();
+    const verbBase = drive[4]!.toLowerCase().replace(/s(\s|$)/, "$1");
+    const due = w.date ? `${w.date}T${w.clocks[0] ? clockStr(w.clocks[0]) : "09:00"}` : w.clocks.length ? resolveTimes(w, { local: input.nowLocal })[0] : undefined;
+    out.app_actions.push({ kind: "assign_task", person: driver.name, title: `${cap(verbBase)} ${drive[1]} to ${event}`.slice(0, 60), ...(due ? { due_at_local: due } : {}) });
+    return true;
+  }
   const who = findMember(t, input);
   if (!who) return false;
   const i = who.i;
@@ -1269,7 +1289,7 @@ function implicitTask(t: Toks, text: string, input: UnderstandInput, script: Scr
     // "Selim takes the trash". Only with a time, two people, or a chore verb, so "ليلى تعبانة"
     // and "Selim loves pizza" stay small talk.
     if (script === "english" && CHORE_EN.test(verb)) verbAt = i + 1 + skip;
-    else if (script !== "english" && /^[يتyt][\p{L}\d]{2,}$/iu.test(verb) && !NOT_A_JOB.test(fold(verb)) && (timed || second)) verbAt = i + 1 + skip;
+    else if (script !== "english" && /^[يتyt][\p{L}\d]{2,}$/iu.test(verb) && !NOT_A_JOB.test(fold(verb)) && (timed || second || CHORE_AR.test(fold(verb)))) verbAt = i + 1 + skip;
   }
   if (verbAt < 0 && /^(?:i want|i need|عايز|عايزه|عاوز|عاوزه|محتاج|محتاجه|nefsy|3ayez|3ayza|3awza)?$/i.test(before.trim())) {
     if (script === "english" && /^(needs|should|has|must|is)$/i.test(after[0] ?? "")) verbAt = /^(has|is)$/i.test(after[0]!) && /^(to|supposed)$/i.test(after[1] ?? "") ? i + 3 : /^needs$/i.test(after[0]!) && /^to$/i.test(after[1] ?? "") ? i + 3 : /^(should|must)$/i.test(after[0]!) ? i + 2 : -1;
@@ -1289,7 +1309,10 @@ function implicitTask(t: Toks, text: string, input: UnderstandInput, script: Scr
   return true;
 }
 
-const CHORE_EN = /^(takes|sets|does|cleans|washes|walks|feeds|buys|gets|picks|brings|makes|tidies|empties|folds|waters|cooks|studies|irons|drops|pays|helps|clears|vacuums|sweeps|mops|packs|fixes|collects)$/i;
+const DRIVES = /^\s*(\S+)\s+(?:has|have|got)\s+(.+?)\s*(?:,|،|and)\s*(\S+)\s+(drives|takes|picks up|drops)\s+(?:her|him|them)\b/i;
+/** Arabic and Franco chore verbs, said of someone else ("سليم يجيب العيش", "tamer yegib 3esh"). */
+const CHORE_AR = /^(?:[يت](?:جيب|جيبوا|نزل|نزلوا|رتب|رتبوا|ودي|عدي|سقي|سقى|غسل|غسلوا|شيل|جهز|ذاكر|حل|دفع|نضف|نضفوا|طبخ|كوي|لم|شتري|وصل|روق|مسح|كنس|فرش|طلع|اخد|خد|حضر|كلم)|(?:y|t)(?:egib|egeeb|geeb|gib|eggib|nazel|enazel|nzel|rateb|ertab|rateb|wadi|awadi|e3adi|3adi|sa2y|es2y|s2y|ghsel|eghsel|shil|sheel|gahez|zaker|ezaker|7el|e7el|edfa3|dfa3|naddaf|nadaf|ottob|tbo5|okwi|lem|eshtery|eshtri|wasal|wasal|rawa2|roti2|rawa2|emsa7|ekness|efrosh|tala3|tala3|a5od|ewasal))$/iu;
+const CHORE_EN = /^(drives|takes|sets|does|cleans|washes|walks|feeds|buys|gets|picks|brings|makes|tidies|empties|folds|waters|cooks|studies|irons|drops|pays|helps|clears|vacuums|sweeps|mops|packs|fixes|collects)$/i;
 /** Words that start like a verb but say how someone is ("تعبانه", "tayeb"), never a job. */
 const NOT_A_JOB = /^(تعبان|تعبانه|تمام|تحت|تاني|تلات|تلاته|يعني|يوم|يمكن|tayeb|tamam|ta3ban|ta3bana|tany|yom|ya3ni|yemken)$/;
 
@@ -1683,7 +1706,10 @@ function memoryIntent(t: Toks, text: string, script: Script, out: Understood): b
 function listIntent(t: Toks, text: string, script: Script, out: Understood): boolean {
   // "ضيف رز للطلبات", "add لبن to the list", "dif 3ads w roz lel list": add to the household list.
   const added = /^(?:ضيف|ضيفي|زود|زودي|حط|حطي|add|put|dif|deef|zawed|7ot)\s+(.+?)\s+(?:لل|على ال|عال|في ال|ف ال|to the|to my|on the|in the|lel|3al|fel|fe el)\s*(?:قايمه|قائمه|ليسته|لسته|ليست|طلبات|list|shopping list|grocery list|el list)(?:\s+\S+)?$/iu.exec(fold(text).replace(/للقايمه|للقائمه|لليست|لليسته|للطلبات/u, (m) => `لل ${m.slice(2)}`));
-  const trig = added ? ([added[0], added[1]] as unknown as RegExpExecArray) : /(?:we're out of|we are out of|out of|we need|need to buy|buy|add to the list|محتاجين|محتاج|ناقصنا|ناقص|خلص|هات|اشتري|me7tageen|me7tag|na2esna|na2es|5eles|hat|eshtery)\s+(.+)$/iu.exec(text);
+  // "الزيت خلص", "el zeit 5eles", "the oil is finished": the thing first, then that it ran out.
+  const ranOut = !added ? /^\s*((?:ال|el ?|the )\S{2,}(?:\s+\S{2,})?)\s+(?:خلص|خلصت|خلاص خلص|5eles|5elset|is finished|ran out|is out|finished)[.!]*\s*$/iu.exec(fold(text)) : null;
+  const ranOutThing = ranOut && !/^(?:ال|el ?|the )(?:شغل|امتحان|فيلم|ماتش|درس|واجب|يوم|اسبوع|شهر|كلام|وقت|موضوع|اجتماع|ميعاد|شحن|رصيد|نت|باقه|عقد|حفله|فرح|مسلسل|اجازه|شغلانه|sho3l|shoghl|emte7an|match|film|movie|meeting|day|week|month|work|class|lesson|exam|show|party|battery|charge|contract)$/iu.test(ranOut[1]!.trim()) ? ranOut : null;
+  const trig = added ? ([added[0], added[1]] as unknown as RegExpExecArray) : ranOutThing ? ([ranOutThing[0], ranOutThing[1]!.replace(/^(?:ال(?=\S{2,})|el ?|the )/iu, "")] as unknown as RegExpExecArray) : /(?:we're out of|we are out of|out of|we need|need to buy|buy|add to the list|محتاجين|محتاج|ناقصنا|ناقص|خلص|هات|اشتري|me7tageen|me7tag|na2esna|na2es|5eles|hat|eshtery)\s+(.+)$/iu.exec(text);
   if (!trig) return false;
   const rest = trig[1]!.trim();
   const words = rest.split(/\s+/);
@@ -1717,7 +1743,8 @@ function reminderIntent(t: Toks, text: string, input: UnderstandInput, script: S
   const alarm = has(t, ALARM);
   if (alarm) useMatch(t, find(t, ALARM));
   const oblige = has(t, OBLIGE);
-  const appt = hasP(t, APPT);
+  const notice = NOTICE.test(fold(text));
+  const appt = hasP(t, APPT) || notice;
   const hasTime = w.clocks.length > 0 || Boolean(w.relMin);
   const important = hasP(t, IMPORTANT) || (alarm && hasP(t, "طياره|flight|tayara|سفر"));
   const followUp = hasP(t, FOLLOW);
@@ -1725,7 +1752,7 @@ function reminderIntent(t: Toks, text: string, input: UnderstandInput, script: S
   if (alarm && !title) title = script === "english" ? "Wake up" : "صحيان";
   const futureVerb =
     /(?:^|\s)ه(?!دي|نا|ناك|و\s|ي\s)\p{L}{2,}/u.test(text) || /\bh(?!a?y|lw|elw|ena|edey|owa)a?[a-z0-9]{2,}/i.test(text) || /\b(will|going to|gonna|i'll)\b/i.test(text);
-  const having = has(t, "عندي|عندنا|3andy|3andi|3ndy|i have|i've got|we have|my") || /^(3andy|3andi)/i.test(text);
+  const having = has(t, "عندي|عندنا|3andy|3andi|3ndy|i have|i've got|we have|my") || /^(3andy|3andi)/i.test(text) || notice;
 
   // English news about something else ("the new episode comes out Friday at 9, can't wait").
   if (script === "english" && !remind && !oblige && !having && !appt && !alarm && /\b(comes out|come out|airs|is out|releases|drops|premieres|can't wait|cant wait)\b/i.test(text)) return;

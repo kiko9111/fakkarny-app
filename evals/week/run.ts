@@ -157,7 +157,9 @@ async function seed(c: EvalCase & { app?: Json }): Promise<Household> {
     await prisma.tracker.create({ data: t.kind === "walk" ? { userId: me.userId, kind: "custom", name: t.name ?? "مشي" } : { userId: me.userId, kind: t.kind, goal: t.goal ?? null, name: t.name ?? null } });
   }
   for (const l of app0.lists ?? []) {
-    await me.call("POST", "/lists", { name: l.name, place: l.place ?? "grocery", circle_id: l.circle ? circles.get(l.circle) : null });
+    const made = await me.call("POST", "/lists", { name: l.name, place: l.place ?? "grocery", circle_id: l.circle ? circles.get(l.circle) : null });
+    const listId = (made.json as Json)?.list?.id ?? (made.json as Json)?.id;
+    if (l.items?.length && listId) await me.call("POST", `/lists/${listId}/items`, { items: l.items.map((title: string) => ({ title })) });
   }
   for (const g of app0.gameyas ?? []) {
     const names = ["Rasha", g.organizer, "سماح", "أنا", "منال", "هالة"].filter((v, i, a) => a.indexOf(v) === i);

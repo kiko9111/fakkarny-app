@@ -46,9 +46,18 @@ Phase 1, measure (no product changes). Started 2026-11-29 22:52Z.
   (follow-ups 26/300, honest 300/300). Family 197/200, family holdout 80/81, cases 195/200,
   holdout-holdout5, flex 1-3 unchanged.
 
+- #104 deployed (65e2d81); live smoke test 08:40Z passed.
+- Understanding round 2: 57 written stand-in dev messages (ids `-s2-`) for jobs for family,
+  several asks, lists, forwards, doses, money and times. evals/week dev 137/159 -> 156/159
+  (98.1%); frozen holdout 198 -> 199-202/300 (dose cases move with the clock). The dev gain
+  barely reached the holdout: stand-ins written by us do not stand in for real wording, so
+  real family messages are now the main thing that moves understanding. Every other set
+  unchanged (family 197/200, family holdout 80/81, cases 195/200, holdouts 1-5, flex 1-3).
+
 ## In progress
 
-- Understanding round 2: stand-in dev messages (labelled synthetic) for the weakest areas.
+- Understanding round 3: the holdout's biggest failure kinds are missing jobs for family (17),
+  missing reminders (16), follow-up questions instead of acting (12), list adds (9).
 
 ## Next
 

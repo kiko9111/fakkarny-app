@@ -161,4 +161,24 @@ describe("several asks in one message, and the family's shorthand (weekly must-h
     expect(r("حد يودي الهدوم المكوجي").ask).toBe("person");
     expect(r("حد يعرف دكتور اسنان كويس").ask).toBeNull();
   });
+  it("reads chores said name first, several at once, and who drives whom", () => {
+    const fam = { circles: [{ name: "البيت", kind: "family" as const, members: ["تامر", "سليم", "ليلى", "Tamer", "Laila"] }] };
+    const rr = (text: string) => understand({ text, nowLocal: "2026-11-19T10:00", app: fam });
+    expect(rr("tamer yegib 3esh w howa rage3").app_actions[0]).toMatchObject({ kind: "assign_task", person: "تامر" });
+    expect(rr("سليم يجيب العيش وليلى ترتب السفرة").app_actions.map((a) => (a as { person: string }).person)).toEqual(["سليم", "ليلى"]);
+    expect(rr("2oly l laila troti2 odetha").app_actions[0]).toMatchObject({ kind: "assign_task", person: "ليلى" });
+    const drive = rr("Laila has piano at 5, Tamer drives her").app_actions;
+    expect(drive).toHaveLength(1);
+    expect(drive[0]).toMatchObject({ kind: "assign_task", title: "Drive Laila to piano", due_at_local: "2026-11-19T17:00" });
+    expect(rr("سليم يحب البيتزا").app_actions).toHaveLength(0);
+  });
+  it("reads 'around 4', 'after isha', a ran-out thing and a clinic's notice", () => {
+    expect(r("remind me tomorrow around 4 to pick up the dry cleaning").create_items[0]).toMatchObject({ title: "pick dry cleaning", due_at_local: "2026-11-20T16:00" });
+    expect(r("فكرني بكرة على ٤ كده اعدي على الترزي").create_items[0]?.due_at_local).toBe("2026-11-20T16:00");
+    expect(r("بعد العشا فكرني اكلم ماما").create_items[0]?.due_at_local).toBe("2026-11-19T20:00");
+    expect(r("الزيت خلص").create_items[0]).toMatchObject({ type: "list_item", title: "زيت" });
+    expect(r("الشغل خلص").create_items).toHaveLength(0);
+    expect(r("تم تأكيد حجزكم مع د. منى يوم الثلاثاء ٢٤/١١ الساعة ٥ مساءً").create_items[0]?.due_at_local).toBe("2026-11-24T17:00");
+    expect(r("Reminder: school trip on Tuesday Nov 24, bus leaves at 7:30am, bring lunch").create_items).toHaveLength(1);
+  });
 });

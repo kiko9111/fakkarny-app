@@ -12,6 +12,11 @@ describe("a dose marked from the chat", () => {
     expect(matchDoseTaken("baba 5ad dawa el sob7", meds)?.id).toBe("a");
     expect(matchDoseTaken("mom took her pill", meds)?.id).toBe("b");
     expect(matchDoseTaken("dad took his pill", [meds[0]!])?.id).toBe("a");
+    expect(matchDoseTaken("baba 5ad el amlor", meds)?.id).toBe("a");
+    expect(matchDoseTaken("اديت بابا الحباية", meds)?.id).toBe("a");
+    expect(matchDoseTaken("I gave dad his medicine", meds)?.id).toBe("a");
+    expect(matchDoseTaken("baba 5ad el 3arabeya", meds)).toBeNull();
+    expect(matchDoseTaken("اديت بابا الفلوس", meds)).toBeNull();
   });
   it("leaves questions, plans, debts and other things alone", () => {
     expect(matchDoseTaken("بابا خد الدوا؟", meds)).toBeNull();
