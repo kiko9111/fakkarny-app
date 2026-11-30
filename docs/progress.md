@@ -36,21 +36,26 @@ Phase 1, measure (no product changes). Started 2026-11-29 22:52Z.
   bare amounts, doses marked from chat, list adds, the "السعه" typo): holdout 161 → 192/300,
   follow-ups 27 → 26/300, honest 300/300; no older eval set went down.
 
+## 2026-11-30 morning (kareem: "finalize", then "you finalize")
+
+- Deployed 23:58Z (main 52bf507, #101-#103) and sent over the air; live smoke test passed
+  (/health pid 1, /bootstrap 200, x-reply-stream 1, both phone clients green). Live from a US
+  runner: first words 1.7-2.0 s, whole reply 2.7-3.1 s.
+- Plan locked (doc https://claude.ai/artifact/DQeS723sPGQjZbhqZ1or5Q): understanding first.
+- Understanding round 1: evals/week dev 85 -> 97/102, frozen holdout 192 -> 198/300
+  (follow-ups 26/300, honest 300/300). Family 197/200, family holdout 80/81, cases 195/200,
+  holdout-holdout5, flex 1-3 unchanged.
+
 ## In progress
 
-- /admin: the missing measures (weekly active circles by the agreed definition, things nobody had
-  to chase, follow-up question rate, free AI cost per active user per month, day-14 and invite
-  tracking for the closed test). Definitions wait for kareem's OK.
+- Understanding round 2: stand-in dev messages (labelled synthetic) for the weakest areas.
 
 ## Next
 
 - Phase 2: walk every screen in the browser preview, Arabic and English.
-- Phase 3: one-page ranked plan of the 15 biggest gaps, then wait for kareem's pick.
 
 ## Blocked / waiting on kareem
 
-- About $5 API credit for the cloud-model score (ask comes with a run budget).
-- 20–30 real anonymized family messages to check the synthetic set.
-- OK on the definitions (weekly active circle, "nobody had to chase" window X).
-- Server deploy of the /admin measures (needs his yes).
-- Sentry auth token on Railway for crash-free sessions (his setting).
+- About $5 API credit for the cloud-model score (one run about $1, est.).
+- 20-30 real anonymized family messages to check the synthetic set.
+- 30 messages from his Pixel for real reply times on /admin.

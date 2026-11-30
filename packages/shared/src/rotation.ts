@@ -63,6 +63,8 @@ export function parseRotation(text: string, workdays?: number[]): FoundRotation 
   let spec = /كل واحد (?:يوم|مره)/.test(f) ? null : parseRepeat(text, workdays);
   if (!spec && /كل واحد يوم/.test(f)) spec = { freq: "day", every: 1, days: [], month_day: null, nth: null, month: null, until: null, for_days: null, count: null, skip: [], times: [] };
   if (!spec && DAILY_WORDS.test(f)) spec = { freq: "day", every: 1, days: [], month_day: null, nth: null, month: null, until: null, for_days: null, count: null, skip: [], times: [] };
+  // No repeat said ("المواعين بالدور بين سليم وليلى"): everyday chores go daily, anything else weekly.
+  if (!spec && BETWEEN.test(text)) spec = { freq: /مواعين|اطباق|سفره|زباله|زبالة|mawa3een|zebala|dishes|trash|garbage|bins?/.test(f) ? "day" : "week", every: 1, days: [], month_day: null, nth: null, month: null, until: null, for_days: null, count: null, skip: [], times: [] };
   if (!spec || spec.freq === "hour") return null;
 
   // Where the names are: after "between" / "بين", after the turn word's colon, or before the turn word.

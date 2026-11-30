@@ -65,13 +65,13 @@ export const clockStr = (c: Clock) => `${pad(c.h)}:${pad(c.m)}`;
 
 // Folded spellings (text.ts fold: ا for alef, ه for ة, ي for ى).
 const WEEKDAYS: [number, string][] = [
-  [0, "الاحد|الحد|el ?7ad|7ad|sunday"],
-  [1, "الاتنين|الاثنين|el ?etnein|el ?etneen|el ?etnen|etnein|etneen|itnein|monday"],
-  [2, "التلات|الثلاثاء|التلاتاء|الثلاث|التلاته|el ?talat|talat|el ?tala|tuesday"],
-  [3, "الاربعاء|الاربع|el ?arba3|arba3|arb3a|wednesday"],
-  [4, "الخميس|خميس|el ?5amis|5amis|5ames|khamis|thursday"],
-  [5, "الجمعه|جمعه|el ?gom3a|gom3a|gum3a|friday"],
-  [6, "السبت|سبت|el ?sabt|sabt|saturday"],
+  [0, "للاحد|للحد|الاحد|الحد|el ?7ad|7ad|el ?7d|7d|sunday"],
+  [1, "للاتنين|الاتنين|الاثنين|el ?etnein|el ?etneen|el ?etnen|etnein|etneen|itnein|monday"],
+  [2, "للتلات|التلات|الثلاثاء|التلاتاء|الثلاث|التلاته|el ?talat|talat|el ?tala|tuesday"],
+  [3, "للاربعاء|للاربع|الاربعاء|الاربع|el ?arba3|arba3|arb3a|wednesday"],
+  [4, "للخميس|الخميس|خميس|el ?5amis|5amis|5ames|khamis|thursday"],
+  [5, "للجمعه|الجمعه|جمعه|el ?gom3a|gom3a|gum3a|friday"],
+  [6, "للسبت|السبت|سبت|el ?sabt|sabt|saturday"],
 ];
 const WD = WEEKDAYS.map(([, r]) => r).join("|");
 
@@ -326,7 +326,7 @@ export function parseWhen(f: string, now: Now): WhenResult {
 // never before a unit ("3 kobayat", "٥ جنيه", "10 pages").
 const BARE_REMIND = "فكرني|فكريني|ذكرني|نبهني|صحيني|fakarny|fakkarny|fkrny|fakarni|fakrny|sa7eeny|sa7eny|remind me|wake me";
 // "فكرني على ٧" / "fakkarny 3al 7": "on" before the hour, only right after a remind verb (else "قسم على 3" would be a time).
-const BARE_BEFORE = `(?:${BARE_REMIND})\\s+(?:على|علي|ع|3al|3ala|3la)|${TOMORROW}|${AFTER_TOMORROW}|${TODAY}|${WD}|فكرني|فكريني|ذكرني|نبهني|صحيني|منبه|fakarny|fakkarny|fkrny|fakarni|fakrny|sa7eeny|sa7eny|sa7any|mnabeh|monabeh|remind me|wake me|alarm`;
+const BARE_BEFORE = `(?:${BARE_REMIND})\\s+(?:على|علي|ع|3al|3ala|3la)|(?:الصبح|الضهر|العصر|المغرب|بالليل|el ?sob7|el ?dohr|el ?3asr|bel ?leil)\\s+(?:كده\\s+|keda\\s+)?(?:على|علي|ع|3al|3ala|3la)|${TOMORROW}|${AFTER_TOMORROW}|${TODAY}|${WD}|فكرني|فكريني|ذكرني|نبهني|صحيني|منبه|fakarny|fakkarny|fkrny|fakarni|fakrny|sa7eeny|sa7eny|sa7any|mnabeh|monabeh|remind me|wake me|alarm`;
 const BARE_UNIT = "جنيه|ج|جنية|ريال|دولار|pounds?|egp|le|\\$|كوبايه|كوبايات|كوباية|kobaya|kobayat|glass|glasses|cups?|صفحه|صفحات|saf7a|saf7at|pages?|مرات|marat|times|ايام|يوم|days?|اسابيع|weeks?|شهور|months?|ساعه|ساعات|sa3a|sa3at|hours?|دقيقه|دقايق|d2aye2|da2aye2|minutes?|mins?|كيلو|kilo|kg|km|افراد|اشخاص|people|persons|عيال|wlad|ولاد|حاجات|حاجه|items?|%";
 function bareHour(f: string, out: WhenResult, nightContext: boolean) {
   const r = re(

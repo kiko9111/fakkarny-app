@@ -150,4 +150,15 @@ describe("several asks in one message, and the family's shorthand (weekly must-h
   it("reads the hour-word typo", () => {
     expect(r("فكرنى يوم الاتنين السعه ٤ بالكورس").create_items[0]?.due_at_local).toBe("2026-11-23T16:00");
   });
+  it("reads a time said before the ask, and 'around 10' after a period word", () => {
+    expect(r("بعد العصر فكرني اكلم المدرسة").create_items[0]?.due_at_local).toBe("2026-11-19T16:00");
+    const c = r("بص انا محتاجة تفكرني الخميس الجاي الصبح كده على ١٠ اروح السجل المدني").create_items[0];
+    expect(c).toMatchObject({ due_at_local: "2026-11-26T10:00", title: "اروح السجل المدني" });
+    expect(r("fkrny el 7d 5 b dktor el 3eyoon").create_items[0]?.due_at_local).toBe("2026-11-22T17:00");
+  });
+  it("reads a dated family event and asks who for an unnamed job", () => {
+    expect(r("السبت الجاي فرح بنت عمي").create_items[0]?.due_at_local?.slice(0, 10)).toBe("2026-11-21");
+    expect(r("حد يودي الهدوم المكوجي").ask).toBe("person");
+    expect(r("حد يعرف دكتور اسنان كويس").ask).toBeNull();
+  });
 });
