@@ -20,7 +20,7 @@ export async function answerDoseCard(prisma: PrismaClient, user: User, medId: st
 
 // ---------- "بابا خد الأملور" / "dad took his pill": a dose marked from the chat, by rules ----------
 
-const TOOK = /(?<![\p{L}])(?:خد|خدت|اخد|اخدت|واخد|خدنا|5ad|5adet|5adt|a5ad|a5adt|took|taken|has taken|had)(?![\p{L}])/iu;
+const TOOK = /(?<![\p{L}])(?:خد|خدت|اخد|اخدت|واخد|خدنا|5ad|5adet|5adt|a5ad|a5adt|took|taken|has taken|had|اديت|اديته|اديتها|اديتله|اديتلها|اديتهوله|اديتهاله|ادتله|ادته|edet|edeet|edetlo|edetha|gave|given)(?![\p{L}])/iu;
 const MED_WORD = /(?<![\p{L}])(?:دوا|الدوا|دواه|دواها|علاجه|علاجها|العلاج|حبايه|الحبايه|برشامه|البرشامه|حقنه|الحقنه|dawa|el dawa|dawah|pill|pills|meds|medicine|medication|tablet|his dose|her dose)(?![\p{L}])/iu;
 const NOT_DONE = /[?؟]|(?<![\p{L}])(?:هل|did|didn'?t|not|مخدش|ماخدش|مخدتش|ماخدتش|لسه|نسي|نسيت|هياخد|هاخد|هتاخد|ha5od|haya5od|will|should|لازم|محتاج|فكرني|remind)(?![\p{L}])/iu;
 const PEOPLE: Record<string, string[]> = {
@@ -32,6 +32,11 @@ const PEOPLE: Record<string, string[]> = {
 const fold = (s: string) => s.toLowerCase().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/[ً-ْـ]/g, "");
 const groupOf = (s: string) => Object.keys(PEOPLE).find((k) => PEOPLE[k]!.some((w) => new RegExp(`(?<![\\p{L}])${w}(?![\\p{L}])`, "iu").test(fold(s))));
 
+// "baba 5ad el amlor": a medicine typed in Latin letters is matched on its consonants.
+const LATIN: [RegExp, string][] = [[/kh|5/g, "خ"], [/sh/g, "ش"], [/gh/g, "غ"], [/th/g, "ث"], [/b|p/g, "ب"], [/t/g, "ت"], [/g|j/g, "ج"], [/7/g, "ح"], [/d/g, "د"], [/z/g, "ز"], [/r/g, "ر"], [/s|c/g, "س"], [/3/g, "ع"], [/f|v/g, "ف"], [/2|q/g, "ق"], [/k/g, "ك"], [/l/g, "ل"], [/m/g, "م"], [/n/g, "ن"], [/h/g, "ه"], [/[aeiouwyx]/g, ""]];
+const skeletonLatin = (w: string) => LATIN.reduce((s, [r, v]) => s.replace(r, v), w).replace(/[^\p{Script=Arabic}]/gu, "");
+const skeletonArabic = (w: string) => w.replace(/^ال/, "").replace(/[اويىءئؤ]/g, "").replace(/ه$/, "").replace(/ط/g, "ت").replace(/ص/g, "س").replace(/ض|ظ|ذ/g, "د").replace(/ك/g, "ك");
+
 export interface MedPick {
   id: string;
   name: string;
@@ -42,7 +47,8 @@ export interface MedPick {
 export function matchDoseTaken(text: string, meds: readonly MedPick[]): MedPick | null {
   const t = fold(text);
   if (!TOOK.test(t) || NOT_DONE.test(t) || /\d{3,}/.test(t) || t.split(/\s+/).length > 10 || !meds.length) return null;
-  const byName = meds.filter((m) => fold(m.name).split(/\s+/).some((w) => w.length > 2 && t.includes(w)));
+  const latin = t.split(/\s+/).map((w) => w.replace(/^el/, "")).filter((w) => /^[a-z0-9]{4,}$/.test(w)).map(skeletonLatin);
+  const byName = meds.filter((m) => fold(m.name).split(/\s+/).some((w) => (w.length > 2 && t.includes(w)) || (skeletonArabic(w).length >= 3 && latin.includes(skeletonArabic(w)))));
   if (byName.length === 1) return byName[0]!;
   if (!MED_WORD.test(t)) return null;
   const who = groupOf(t);

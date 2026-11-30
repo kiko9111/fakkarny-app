@@ -11,7 +11,7 @@ APP = {"circles": [{"name": "البيت", "kind": "family", "members": ["تام�
                     {"name": "أكل", "kind": "expense", "budget": 5000}, {"name": "مدارس", "kind": "expense"},
                     {"name": "بنزين", "kind": "expense"}, {"name": "مرتب", "kind": "income"}],
        "trackers": [{"kind": "water", "goal": 8}],
-       "lists": [{"name": "الطلبات", "circle": "البيت", "place": "grocery"}],
+       "lists": [{"name": "الطلبات", "circle": "البيت", "place": "grocery", "items": ["مكرونة"]}],
        "gameyas": [{"name": "جمعية العمارة", "amount": 1000, "organizer": "Heba", "my_turn": 2}],
        "meds": [{"who": "بابا", "name": "أملور", "times": ["08:00", "20:00"], "circle": "إخواتي"}]}
 ID = lambda n: f"{n:08x}-0000-4000-8000-{n:012d}"
@@ -124,7 +124,7 @@ c("money", "ar-bill", "الكهربا ٦٠٠ كل شهر يوم ١٠", "arabic",
 c("money", "ar-not-log", "الأسعار نار", "arabic", [])
 
 c("list", "ar-add", "ضيف رز وعدس للطلبات", "arabic", [LIST(["رز"]), LIST(["عدس"])])
-c("list", "ar-got", "جبت الرز", "arabic", [GOT(["رز"])])
+c("list", "ar-got", "جبت المكرونة", "arabic", [GOT(["مكرونه", "مكرونة"])])
 c("list", "ar-going", "نازل السوبر ماركت", "arabic", [{"act": "trip"}])
 c("list", "fr-add", "dif 3ads w roz lel list", "franco", [LIST(["3ads", "عدس"]), LIST(["roz", "رز"])])
 c("list", "fr-what", "el list feha eh?", "franco", [ANSWER("list")])
@@ -165,6 +165,69 @@ c("none", "ar-hi", "ازيك يا زكي", "arabic", [])
 c("none", "fr-tired", "ana mesh 2adra 5ales", "franco", [])
 c("none", "en-thanks", "thank you so much", "english", [])
 c("none", "ar-proud", "ليلى طلعت الأولى 🥳", "arabic", [])
+
+# ---- Round 2 stand-ins (2026-11-30). kareem: "you finalize": until real family messages arrive,
+# these are WRITTEN STAND-INS for the weakest areas (jobs for family, several asks, lists, forwards,
+# care, money, debts). Stand-ins: ids carry "-s2-" (source stays "synthetic", the only other value the schema allows besides "real"). Never copied from the holdout.
+def s(area, cid, msg, script, acts=(), ask=None, lang=None):
+    c(area, "s2-" + cid, msg, script, acts, ask, lang)
+s("assign", "ar-tell-tamer", "قول لتامر يعدي على الصيدلية وهو راجع", "arabic", [ASSIGN(P["tamer"], ["صيدلي"])])
+s("assign", "ar-laila-shower", "ليلى تستحمى الساعة ٧", "arabic", [ASSIGN(P["laila"], ["تستحم", "حمام", "استحم"], due=f"{TODAY}T19:00")])
+s("assign", "ar-selim-trash", "سليم ينزل الزبالة بالليل", "arabic", [ASSIGN(P["selim"], ["زبال"])])
+s("assign", "ar-yasmine-pharm", "خلي ياسمين تجيب دوا بابا وهي جاية بكرة", "arabic", [ASSIGN(P["yasmine"], ["دوا"], date=FRI)])
+s("assign", "ar-karim-call", "عايزة كريم يكلم دكتور بابا النهارده", "arabic", [ASSIGN(P["karim"], ["دكتور", "يكلم"], date=TODAY)])
+s("assign", "ar-selim-study", "سليم لازم يخلص مذاكرة العلوم قبل الماتش", "arabic", [ASSIGN(P["selim"], ["علوم", "مذاكر"])])
+s("assign", "ar-tamer-school", "تامر عليه يودي العيال المدرسة بكرة", "arabic", [ASSIGN(P["tamer"], ["مدرس"], date=FRI)])
+s("assign", "fr-tamer-bread", "tamer yegib 3esh w howa rage3", "franco", [ASSIGN(P["tamer"], ["3esh", "عيش"])])
+s("assign", "fr-laila-room", "2oly l laila troti2 odetha", "franco", [ASSIGN(P["laila"], ["oda", "odet", "اوض"])])
+s("assign", "fr-selim-6", "selim yzaker el sa3a 6", "franco", [ASSIGN(P["selim"], ["yzaker", "zaker", "ذاكر", "مذاكر"], due=f"{TODAY}T18:00")])
+s("assign", "fr-karim-baba", "khali karim ywadi baba el doctor el etnein", "franco", [ASSIGN(P["karim"], ["doctor", "دكتور", "baba"], date=MON)])
+s("assign", "en-laila-piano", "Laila has piano at 5, Tamer drives her", "english", [ASSIGN(P["tamer"], ["piano", "drive", "laila"], due=f"{TODAY}T17:00")])
+s("assign", "en-selim-dishes", "tell Selim to do the dishes after dinner", "english", [ASSIGN(P["selim"], ["dishes"])])
+s("assign", "en-yasmine", "can you ask Yasmine to bring dad's medicine tomorrow", "english", [ASSIGN(P["yasmine"], ["medicine"], date=FRI)])
+s("assign", "mx-selim", "خلي Selim يعمل الـ project بتاع الساينس", "arabic", [ASSIGN(P["selim"], ["project", "ساينس", "science"])], lang="mixed")
+s("assign", "ar-ask-someone", "حد ينزل يجيب عيش", "arabic", ask="person")
+s("multi", "ar-two-jobs", "سليم يجيب العيش وليلى ترتب السفرة", "arabic", [ASSIGN(P["selim"], ["عيش"]), ASSIGN(P["laila"], ["سفر"])])
+s("multi", "ar-remind-debt", "فكرني السبت ١٠ بالدكتور وهبة عليها ١٥٠", "arabic", [REMIND(["دكتور"], due=f"{SAT}T10:00"), OWED(P["heba"], 150)])
+s("multi", "ar-list-spend", "صرفت ٢٠٠ بنزين وضيف لبن للطلبات", "arabic", [BOOK(200, FUEL), LIST(["لبن"])])
+s("multi", "ar-two-reminders", "فكرني بكرة ٩ اكلم البنك و٣ اجيب ليلى من التمرين", "arabic", [REMIND(["بنك"], due=f"{FRI}T09:00"), REMIND(["ليلى", "تمرين"], due=f"{FRI}T15:00")])
+s("multi", "fr-remind-list", "fakarny bokra 8 el gym w dif tamatem lel list", "franco", [REMIND(["gym", "جيم"], due=f"{FRI}T08:00"), LIST(["tamatem", "طماطم"])])
+s("multi", "fr-two-jobs", "selim yenazel el zebala w laila tsa2y el zar3", "franco", [ASSIGN(P["selim"], ["zebala", "زبال"]), ASSIGN(P["laila"], ["zar3", "زرع"])])
+s("multi", "en-three", "remind me Sunday at 4 about the dentist, add eggs to the list, and Heba owes me 50", "english", [REMIND(["dentist"], due=f"{SUN}T16:00"), LIST(["egg"]), OWED(P["heba"], 50)])
+s("multi", "en-spend-remind", "spent 120 on food and remind me at 8 to call mom", "english", [BOOK(120, FOOD), REMIND(["mom", "call"], due=f"{TODAY}T20:00")])
+s("list", "ar-add-three", "ضيف بيض وجبنة وعيش للطلبات", "arabic", [LIST(["بيض"]), LIST(["جبن"]), LIST(["عيش"])])
+s("list", "ar-finished", "الزيت خلص", "arabic", [LIST(["زيت"])])
+s("list", "ar-we-need", "ناقصنا سكر وشاي", "arabic", [LIST(["سكر"]), LIST(["شاي"])])
+s("list", "ar-write", "اكتب في الطلبات فراخ", "arabic", [LIST(["فراخ"])])
+s("list", "fr-need", "me7tageen sokar", "franco", [LIST(["sokar", "سكر"])])
+s("list", "en-out-of", "we're out of milk", "english", [LIST(["milk"])])
+s("list", "en-put", "put bread on the shopping list", "english", [LIST(["bread"])])
+s("forward", "ar-school-meeting", F + "يرجى العلم بأن اجتماع أولياء الأمور يوم الأحد ٢٢ نوفمبر الساعة ١١ صباحاً", "arabic", [REMIND(["اجتماع", "اولياء"], due=f"{SUN}T11:00")])
+s("forward", "ar-dentist-confirm", F + "عيادة د. أحمد: نذكركم بموعدكم يوم الاثنين الساعة ٧ مساءً", "arabic", [REMIND(["احمد", "أحمد", "عياد"], due=f"{MON}T19:00")])
+s("forward", "ar-exam", F + "امتحان الرياضيات للصف الثالث الإعدادي يوم الخميس ٢٦/١١", "arabic", [REMIND(["امتحان", "رياض"], date=THU2)])
+s("forward", "en-trip", F + "Reminder: school trip on Tuesday Nov 24, bus leaves at 7:30am, bring lunch", "english", [REMIND(["trip"], due=f"{TUE}T07:30")])
+s("forward", "ar-joke", F + "😂😂 لما تصحى يوم الجمعة وتفتكر إنه مفيش شغل", "arabic", [])
+s("forward", "ar-prayer", F + "اللهم اجعل هذا اليوم خيراً لنا جميعاً 🤲", "arabic", [])
+s("care", "ar-took-mama", "بابا خد دوا الصبح", "arabic", [DOSE(["أملور"])])
+s("care", "ar-gave", "اديت بابا الحباية", "arabic", [DOSE(["أملور"])])
+s("care", "fr-took-night", "baba 5ad el amlor", "franco", [DOSE(["أملور"])])
+s("care", "en-gave", "I gave dad his medicine", "english", [DOSE()])
+s("care", "ar-question", "هو بابا خد دواه؟", "arabic", [])
+s("money", "ar-veg", "خضار ب ١٥٠", "arabic", [BOOK(150, FOOD)])
+s("money", "ar-school-fees", "دفعت مصاريف الباص ٨٠٠", "arabic", [BOOK(800, SCHOOL)])
+s("money", "fr-fuel", "7atet banzeen b 500", "franco", [BOOK(500, FUEL)])
+s("money", "en-groceries", "groceries 430", "english", [BOOK(430, FOOD)])
+s("owed", "ar-took-from-me", "نرمين خدت مني ٣٠٠", "arabic", [OWED(P["nermeen"], 300)])
+s("owed", "fr-3aleh", "tamer 3aleh 250", "franco", [OWED(P["tamer"], 250)])
+s("owed", "en-lent", "I lent Karim 400 for the mechanic", "english", [OWED(P["karim"], 400)])
+s("iowe", "ar-borrowed", "استلفت من هبة ٢٠٠", "arabic", [IOWE(P["heba"], 200)])
+s("settle", "ar-heba-paid", "هبة رجعتلي الميتين", "arabic", [SETTLE(P["heba"])])
+s("settle", "en-heba", "Heba paid me back", "english", [SETTLE(P["heba"])])
+s("part", "ar-karim-part", "كريم رجعلي ٥٠٠ من الألف", "arabic", [PART(P["karim"], 500)])
+s("remind", "ar-after-isha", "بعد العشا فكرني اكلم ماما", "arabic", [REMIND(["ماما"], date=TODAY)])
+s("remind", "fr-ba3d-el-dohr", "ba3d el dohr fakarny akalem el madrasa", "franco", [REMIND(["madrasa", "مدرس"], date=TODAY)])
+s("remind", "ar-around", "فكرني بكرة على ٤ كده اعدي على الترزي", "arabic", [REMIND(["ترزي"], due=f"{FRI}T16:00")])
+s("remind", "en-around", "remind me tomorrow around 4 to pick up the dry cleaning", "english", [REMIND(["dry clean"], due=f"{FRI}T16:00")])
 
 out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dev.jsonl")
 with open(out, "w", encoding="utf-8") as f:
