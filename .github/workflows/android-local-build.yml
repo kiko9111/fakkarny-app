@@ -3,7 +3,8 @@
 # environment variables as the cloud build. The APK is attached to a GitHub pre-release (and kept
 # as a workflow artifact); the release page link is the install link.
 # Runs when a pushed commit message contains "[android-local-build]", or by hand from the Actions tab.
-# arm64 phones only (every Android phone from the last ~7 years), to halve the native compile time.
+# 64-bit and 32-bit ARM phones (arm64-v8a + armeabi-v7a). An arm64-only APK said "package appears
+# to be invalid" on a Samsung running 32-bit Android (2026-12-04); the on-phone model stays 64-bit only.
 name: Android local build
 
 on:
@@ -35,7 +36,7 @@ jobs:
         working-directory: apps/mobile
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-          ORG_GRADLE_PROJECT_reactNativeArchitectures: arm64-v8a
+          ORG_GRADLE_PROJECT_reactNativeArchitectures: arm64-v8a,armeabi-v7a
           GRADLE_OPTS: -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g"
         run: npx eas-cli@latest build --local --profile preview --platform android --non-interactive --output "$GITHUB_WORKSPACE/zaki-preview.apk"
       - uses: actions/upload-artifact@v4
@@ -49,5 +50,5 @@ jobs:
           tag="android-local-${{ github.run_number }}"
           gh release create "$tag" zaki-preview.apk --prerelease --target "${{ github.sha }}" \
             --title "Zaki Android test build ${{ github.run_number }}" \
-            --notes "Built from ${{ github.ref_name }} at ${{ github.sha }}. Install on an arm64 Android phone (allow installs from this source)."
+            --notes "Built from ${{ github.ref_name }} at ${{ github.sha }}. Installs on 64-bit and 32-bit ARM Android phones (allow installs from this source)."
           echo "Install link: https://github.com/${{ github.repository }}/releases/tag/$tag" >> "$GITHUB_STEP_SUMMARY"
