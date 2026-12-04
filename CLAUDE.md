@@ -766,7 +766,7 @@ Rules:
   Zaki's brain shows the last reply wait. Live baseline 2026-11-25 (fresh account, US runner): rules
   turn 1.0 s, AI turns 3.0–3.5 s.
 - Android builds without the EAS quota: .github/workflows/android-local-build.yml runs `eas build
-  --local` on a GitHub runner (arm64 only) when a commit message contains "[android-local-build]",
+  --local` on a GitHub runner (arm64-v8a + armeabi-v7a since 2026-12-04: an arm64-only APK was "invalid" on a 32-bit Samsung) when a commit message contains "[android-local-build]",
   and attaches the APK to a GitHub pre-release.
 
 - Speed pass (2026-11-25, kareem: "super super super slow", target 10 times faster). The wait was
